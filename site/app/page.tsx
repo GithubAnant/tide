@@ -267,7 +267,7 @@ export default function Home() {
         </section>
 
         <section className="end" aria-labelledby="end-heading">
-          <img className="end-art" src="/moonrise.webp" alt="" width={1586} height={992} loading="lazy" />
+          <img className="end-art" src="/ridge.webp" alt="" width={1586} height={992} loading="lazy" />
           <div className="end-text" data-reveal>
             <h2 id="end-heading" className="mega">start your first session.</h2>
             <p>download, drag, run one command. your next session starts in the notch.</p>
