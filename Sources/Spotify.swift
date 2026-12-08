@@ -32,6 +32,7 @@ final class Spotify: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
     private var artworkTask: Task<Void, Never>?
+    private var trackEndTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
     private var fadeVolume: (original: Int, latest: Int)?
 
@@ -187,6 +188,17 @@ final class Spotify: ObservableObject {
             if previousURL == state.artworkURL { state.artwork = nowPlaying.artwork }
         }
         nowPlaying = state
+        // Spotify posts no change when repeat replays the same track, so read
+        // the player again once this track should have ended.
+        trackEndTask?.cancel()
+        if state.isPlaying, state.duration > 0 {
+            let left = max(0, state.duration - state.position) + 0.5
+            trackEndTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(left))
+                guard !Task.isCancelled else { return }
+                self?.refresh()
+            }
+        }
 
         if previousURL != state.artworkURL {
             artworkTask?.cancel()

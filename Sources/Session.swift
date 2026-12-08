@@ -87,6 +87,17 @@ struct Session: Equatable {
         clock = .running(segment, endsAt: now.addingTimeInterval(remaining), duration: duration)
     }
 
+    /// More time on the segment in progress; the length grows with it.
+    mutating func extend(by seconds: TimeInterval) {
+        switch clock {
+        case .idle: return
+        case let .running(segment, endsAt, duration):
+            clock = .running(segment, endsAt: endsAt.addingTimeInterval(seconds), duration: duration + seconds)
+        case let .paused(segment, remaining, duration):
+            clock = .paused(segment, remaining: remaining + seconds, duration: duration + seconds)
+        }
+    }
+
     mutating func skip(now: Date) {
         if advance(now: now) != nil { return }
         // Skipping work does not earn a completed focus.

@@ -76,7 +76,9 @@ final class EdgeController {
             guard let self, let model, self.bodyRect(self.presentation.state).contains(self.pointer) else { return nil }
             let menu = NSMenu()
             menu.addItem(ClosureMenuItem("Settings…") { model.openSettings() })
-            menu.addItem(ClosureMenuItem(model.home.moveTitle) { model.home = model.home.other })
+            for home in model.home.others {
+                menu.addItem(ClosureMenuItem(home.moveTitle) { model.home = home })
+            }
             menu.addItem(.separator())
             menu.addItem(ClosureMenuItem("Quit Tide") { NSApp.terminate(nil) })
             return menu
@@ -338,7 +340,7 @@ private final class EdgePanel: NSPanel {
     }
 }
 
-private final class EdgeHostingView<Content: View>: NSHostingView<Content> {
+final class EdgeHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -469,6 +471,7 @@ struct EdgeView: View {
                     .opacity(glow)
                     .allowsHitTesting(false)
             }
+            .shadow(color: .black.opacity(edge.state == .folded ? 0 : 0.55), radius: 16, x: -4, y: 4)
             .position(x: window.width - bodySize.width / 2, y: window.height / 2)
             .animation(motion(edge.state == .open ? Motion.open : edge.previous == .open ? Motion.close : Motion.unfold),
                        value: edge.state)
@@ -582,7 +585,7 @@ struct EdgeView: View {
                     .padding(EdgeLayout.cardPadding)
                     .frame(width: EdgeLayout.cardWidth, alignment: .leading)
                     .padding(.trailing, EdgeLayout.tailLength)
-                    .background(CardShape().fill(.black))
+                    .background(CardShape().fill(.black).shadow(color: .black.opacity(0.5), radius: 12, x: -3, y: 4))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: window.width - EdgeLayout.depth - EdgeLayout.tailGap, alignment: .trailing)

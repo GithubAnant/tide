@@ -27,6 +27,8 @@ enum SessionCheck {
         session.resume(now: now.addingTimeInterval(500))
         assert(session.clock.endsAt == now.addingTimeInterval(1900))
         assert(session.remaining(now: now.addingTimeInterval(510)) == 1390)
+        session.extend(by: 120)
+        assert(session.remaining(now: now.addingTimeInterval(510)) == 1510)
         session.skip(now: now.addingTimeInterval(510))
         assert(session.clock == .idle(next: .shortBreak) && session.completedFocus == 4)
         session.reset()

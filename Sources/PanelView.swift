@@ -25,7 +25,9 @@ struct PanelView: View {
             Spacer()
             Menu {
                 Button("Settings…", action: model.openSettings)
-                Button(model.home.moveTitle) { model.home = model.home.other }
+                ForEach(model.home.others, id: \.self) { home in
+                    Button(home.moveTitle) { model.home = home }
+                }
                 Divider()
                 Button("Quit Tide") { NSApp.terminate(nil) }
             } label: {
@@ -71,6 +73,29 @@ private struct ModeTabs: View {
             }
         }
         .clipShape(Capsule())
+    }
+}
+
+/// A quick "+N" chip that adds minutes to the running segment.
+private struct AddTime: View {
+    let minutes: Int
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("+\(minutes)m")
+                .font(.system(size: 11, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(hovering ? .white : Palette.secondary)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(Capsule().fill(.white.opacity(hovering ? 0.16 : 0.08)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .onHover { value in withAnimation(.smooth(duration: 0.2)) { hovering = value } }
+        .help("Add \(minutes) minutes")
     }
 }
 
@@ -132,7 +157,17 @@ private struct TimerSection: View {
                     .animation(Motion.reading, value: model.cycleCompleted)
                 }
 
-                Spacer(minLength: 12)
+                Spacer(minLength: 8)
+
+                if !model.idle {
+                    HStack(spacing: 6) {
+                        ForEach([2, 5, 10], id: \.self) { minutes in
+                            AddTime(minutes: minutes) { model.extend(minutes: minutes) }
+                        }
+                    }
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                }
 
                 HStack(spacing: 8) {
                     HoverButton(symbol: "arrow.counterclockwise", size: 34, action: model.reset)

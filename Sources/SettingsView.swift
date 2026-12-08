@@ -24,8 +24,7 @@ struct SettingsView: View {
                 Toggle("Auto-start next Pomodoro phase", isOn: $model.autoStart)
                 Toggle("Spotify follows timer", isOn: $model.musicFollowsTimer)
                 Picker("Tide lives on", selection: $model.home) {
-                    Text("Screen edge").tag(Home.edge)
-                    Text("Menu bar").tag(Home.menuBar)
+                    ForEach(Home.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             }
             Section("Spotify playlists") {

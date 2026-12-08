@@ -2,10 +2,23 @@ import AppKit
 import SwiftUI
 import UserNotifications
 
-enum Home: String {
-    case edge, menuBar
-    var other: Home { self == .edge ? .menuBar : .edge }
-    var moveTitle: String { self == .edge ? "Move to Menu Bar" : "Move to Screen Edge" }
+enum Home: String, CaseIterable {
+    case edge, notch, menuBar
+    var others: [Home] { Self.allCases.filter { $0 != self } }
+    var title: String {
+        switch self {
+        case .edge: "Screen edge"
+        case .notch: "Notch"
+        case .menuBar: "Menu bar"
+        }
+    }
+    var moveTitle: String {
+        switch self {
+        case .edge: "Move to Screen Edge"
+        case .notch: "Move to Notch"
+        case .menuBar: "Move to Menu Bar"
+        }
+    }
 }
 
 @MainActor
@@ -206,6 +219,12 @@ final class AppModel: ObservableObject {
         schedule()
     }
 
+    func extend(minutes: Int) {
+        guard !advanceIfNeeded(at: Date()) else { return }
+        session.extend(by: TimeInterval(minutes * 60))
+        schedule()
+    }
+
     func skip() {
         let date = Date()
         if advanceIfNeeded(at: date) { return }
@@ -292,7 +311,7 @@ final class AppModel: ObservableObject {
         guard let endsAt = session.clock.endsAt, date >= endsAt,
               let finished = session.advance(now: date) else { return false }
         let finishedTitle = finished == .block ? mode.title : finished.title
-        notify(ended: finishedTitle)
+        notify(ended: finishedTitle, wasBreak: finished.isBreak)
         completions += 1
         updateIdlePlan()
 
@@ -317,9 +336,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func notify(ended: String) {
+    private func notify(ended: String, wasBreak: Bool) {
         guard !preview else { return }
-        NSSound(named: "Glass")?.play()
+        // A faint chime: bright when work ends and rest begins, warm when rest
+        // ends and it's back to work.
+        if let chime = NSSound(named: wasBreak ? "Hero" : "Glass") {
+            chime.volume = 0.18
+            chime.play()
+        }
         requestNotifications()
         let next = segmentTitle
         let startsNext = autoStart && mode == .focus

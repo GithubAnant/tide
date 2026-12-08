@@ -8,7 +8,7 @@ struct TideApp: App {
 
     var body: some Scene {
         MenuBarExtra(isInserted: Binding(get: { model.home == .menuBar },
-                                         set: { if !$0, model.home != .edge { model.home = .edge } })) {
+                                         set: { if !$0, model.home == .menuBar { model.home = .edge } })) {
             PanelView(model: model, spotify: model.spotify)
                 .padding(20)
                 .background(.black)
@@ -46,11 +46,16 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
     private static let frozen: EdgeState? = arguments.contains("--shot-open") ? .open
         : arguments.contains("--shot-rail") ? .rail : nil
 
-    static let sharedModel = AppModel(preview: frozen != nil)
+    /// `--shot-notch open|live`: freeze the notch home open, or closed with a session running.
+    private static let frozenNotch: Bool? = arguments.firstIndex(of: "--shot-notch")
+        .map { arguments[safe: $0 + 1] == "open" }
+
+    static let sharedModel = AppModel(preview: frozen != nil || frozenNotch != nil)
 
     var model: AppModel { Self.sharedModel }
     private var settingsWindow: NSWindow?
     private var edge: EdgeController?
+    private var notch: NotchController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openSettings = { [weak self] in self?.showSettings() }
@@ -58,7 +63,12 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
            let mode = Mode(rawValue: Self.arguments[index + 1]) {
             model.select(mode)
         }
-        edge = EdgeController(model: model, frozen: Self.frozen)
+        if let frozenNotch = Self.frozenNotch {
+            notch = NotchController(model: model, frozen: frozenNotch)
+        } else {
+            edge = EdgeController(model: model, frozen: Self.frozen)
+            notch = NotchController(model: model)
+        }
     }
 
     func showSettings() {
