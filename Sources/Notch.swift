@@ -44,13 +44,28 @@ final class NotchController {
     private var hoverTask: Task<Void, Never>?
     private var menuOpen = false
     private var poll: Timer?
+    /// Whether the window is at its open size. Closed, it shrinks to the
+    /// notch shape so the shape itself can take hover and clicks, without
+    /// relying on system-wide mouse monitoring (which macOS can withhold).
+    private var expanded = false
+    private let tracker = HoverTracker()
 
     /// `frozen` pins the surface open or closed for screenshots.
     init(model: AppModel, frozen: Bool? = nil, page: NotchPresentation.Page = .timer) {
         self.model = model
         self.frozen = frozen != nil
         presentation.page = page
-        panel.contentView = EdgeHostingView(rootView: NotchView(model: model, spotify: model.spotify, notch: presentation))
+        let host = EdgeHostingView(rootView: NotchView(model: model, spotify: model.spotify, notch: presentation))
+        panel.contentView = host
+        tracker.moved = { [weak self] in self?.pointerMoved() }
+        host.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                                            owner: tracker, userInfo: nil))
+        panel.onPress = { [weak self] in
+            guard let self, !self.presentation.open else { return false }
+            self.set(open: true)
+            return true
+        }
+        expanded = frozen == true
         place()
         if let frozen {
             presentation.open = frozen
@@ -70,6 +85,25 @@ final class NotchController {
         model.$home.removeDuplicates()
             .sink { [weak self] home in self?.setVisible(home == .notch || frozen != nil) }
             .store(in: &observers)
+        // The wings come and go with a session: grow the window at once,
+        // shrink it once the shape has animated in.
+        model.$session.map { $0.clock.isIdle }.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] idle in
+                guard let self, !self.expanded else { return }
+                if idle { self.placeAfterAnimation() } else { self.place() }
+            }
+            .store(in: &observers)
+    }
+
+    private func placeAfterAnimation() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !self.presentation.open else { return }
+            self.expanded = false
+            self.place()
+            self.setIgnores(false)
+        }
     }
 
     private var screen: NSScreen? {
@@ -87,10 +121,15 @@ final class NotchController {
             // dial and the time sit together instead of at far ends.
             presentation.notch = CGSize(width: 96, height: max(24, frame.maxY - screen.visibleFrame.maxY))
         }
-        let size = presentation.window
+        let closed = presentation.body(open: false, live: !model.idle)
+        let size = expanded ? presentation.window
+            : CGSize(width: closed.width + 2 * Self.slack, height: closed.height + Self.slack)
         panel.setFrame(CGRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height,
                               width: size.width, height: size.height), display: true)
     }
+
+    /// Room around the closed shape for its hover shadow.
+    private static let slack: CGFloat = 8
 
     private func setVisible(_ visible: Bool) {
         if visible {
@@ -124,7 +163,7 @@ final class NotchController {
     /// The shape's frame in window coordinates, top-left origin.
     private func bodyRect(open: Bool) -> CGRect {
         let size = presentation.body(open: open, live: !model.idle)
-        return CGRect(x: (presentation.window.width - size.width) / 2, y: 0, width: size.width, height: size.height)
+        return CGRect(x: (panel.frame.width - size.width) / 2, y: 0, width: size.width, height: size.height)
     }
 
     /// boring.notch's springs: a lively open, a critically damped close.
@@ -135,10 +174,15 @@ final class NotchController {
         panel.allowsKey = open
         if !open, panel.isKeyWindow { panel.resignKey() }
         guard presentation.open != open else { return }
+        if open, !expanded {
+            expanded = true
+            place()
+        }
         withAnimation(open ? Motion.open : Motion.close) {
             presentation.open = open
             if !open { presentation.hovering = false }
         }
+        if open { setIgnores(false) } else { placeAfterAnimation() }
     }
 
     private func setHovering(_ value: Bool) {
@@ -181,7 +225,9 @@ final class NotchController {
             return
         }
 
-        setIgnores(true)
+        // Closed, the window is only the shape (plus its shadow's room), so it
+        // can take events directly; once it has shrunk back, that is.
+        setIgnores(expanded)
         let inside = bodyRect(open: false).insetBy(dx: -8, dy: 0).contains(point)
         setHovering(inside)
         if !inside {
@@ -203,7 +249,23 @@ final class NotchController {
     }
 }
 
+/// Forwards tracking-area events from the notch window to the controller.
+private final class HoverTracker: NSResponder {
+    var moved: (() -> Void)?
+    override func mouseEntered(with event: NSEvent) { moved?() }
+    override func mouseMoved(with event: NSEvent) { moved?() }
+    override func mouseExited(with event: NSEvent) { moved?() }
+}
+
 private final class NotchPanel: NSPanel {
+    /// A press on the closed shape opens it; returns whether it was handled.
+    var onPress: (() -> Bool)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, onPress?() == true { return }
+        super.sendEvent(event)
+    }
+
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -291,7 +353,7 @@ struct NotchView: View {
         .shadow(color: .black.opacity(open || notch.hovering ? 0.7 : 0), radius: 6)
         .scaleEffect(pop ? 1.08 : 1, anchor: .top)
         .animation(reduceMotion ? nil : Motion.unfold, value: live)
-        .frame(width: notch.window.width, height: notch.window.height, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .compositingGroup()
         .environment(\.colorScheme, .dark)
         .onChange(of: model.completions) { celebrate() }
