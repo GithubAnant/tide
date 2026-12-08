@@ -60,7 +60,7 @@ const modes = [
 
 const tiles = [
   { img: "/hero-ui.webp", w: 1600, h: 1200, title: "a timer you can see", text: "a ring counts down the session, with the time it ends and +2, +5 and +10 minute buttons when you need a little longer.", alt: "Tide's notch panel in Focus mode showing 16:46 left in a Deep Work session, with a pause button and a playing track below." },
-  { img: "/notch-music.webp", w: 1160, h: 870, title: "your music, right there", text: "play, pause, skip, seek, shuffle and set the volume in Spotify, Apple Music or YouTube Music without leaving what you're doing.", alt: "Tide's music player in the notch showing album art, a progress bar and playback controls." },
+  { img: "/notch-music.webp", w: 1600, h: 1200, title: "your music, right there", text: "play, pause, skip, seek, shuffle and set the volume in Spotify, Apple Music or YouTube Music without leaving what you're doing.", alt: "Tide's music player in the notch showing album art, a progress bar and playback controls." },
   { img: "/edge-focus.webp", w: 1600, h: 1200, title: "a mix for every mode", text: "each mode starts its own playlist when the timer starts. breaks pause it. swap in your own playlists in settings.", alt: "Tide's panel on the right screen edge showing the Focus timer and the current track." },
   { img: "/edge-rail.webp", w: 1600, h: 1200, title: "glance at the rail", text: "hover the edge for rings: your timer, your pomodoro cycle and the track. hover a ring for its card.", alt: "Tide's slim rail on the right screen edge, with a card showing Focus round 2 of 4 and the next short break." },
 ];
