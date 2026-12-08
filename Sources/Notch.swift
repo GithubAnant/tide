@@ -198,13 +198,21 @@ final class NotchController {
         panel.allowsKey = open
         if !open, panel.isKeyWindow { panel.resignKey() }
         guard presentation.open != open else { return }
+        let animate = { [presentation] in
+            withAnimation(open ? Motion.open : Motion.close) {
+                presentation.open = open
+                if !open { presentation.hovering = false }
+            }
+        }
         if open, !expanded {
+            // Grow the window first and settle its layout, so the spring only
+            // animates the shape (from the centre) and not the re-centring.
             expanded = true
             place()
-        }
-        withAnimation(open ? Motion.open : Motion.close) {
-            presentation.open = open
-            if !open { presentation.hovering = false }
+            panel.contentView?.layoutSubtreeIfNeeded()
+            DispatchQueue.main.async(execute: animate)
+        } else {
+            animate()
         }
         if open { setIgnores(false) } else { placeAfterAnimation() }
     }
