@@ -81,15 +81,16 @@ private struct TimerSection: View {
         HStack(spacing: 20) {
             ZStack {
                 TimerDial(session: model.session, tint: model.mode.tint)
-                VStack(spacing: 2) {
-                    Text(model.remaining)
-                        .font(.system(size: 25, weight: .semibold))
-                        .tracking(-0.3)
-                        .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                    Text(model.segmentTitle)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Palette.secondary)
+                if model.idle {
+                    // Idle: the time is the length picker.
+                    Menu { lengthMenu } label: { readout(chevron: true) }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("Change length")
+                } else {
+                    readout(chevron: false)
                 }
             }
             .frame(width: 134, height: 134)
@@ -151,6 +152,60 @@ private struct TimerSection: View {
                 }
             }
             .frame(height: 134)
+        }
+    }
+
+    private func readout(chevron: Bool) -> some View {
+        VStack(spacing: 2) {
+            Text(model.remaining)
+                .font(.system(size: 25, weight: .semibold))
+                .tracking(-0.3)
+                .monospacedDigit()
+                .contentTransition(.numericText(countsDown: true))
+            HStack(spacing: 3) {
+                Text(model.segmentTitle)
+                if chevron { Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Palette.secondary)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// Lengths for the segment about to start, plus the breaks in Focus.
+    @ViewBuilder private var lengthMenu: some View {
+        let segment = model.session.clock.segment
+        let current: AppModel.Duration = switch (model.mode, segment) {
+        case (.focus, .shortBreak): .shortBreak
+        case (.focus, .longBreak): .longBreak
+        case (.focus, _): .focus
+        case (.relax, _): .relax
+        case (.sleep, _): .sleep
+        case (.meditate, _): .meditate
+        }
+        lengthPicker(current, presets: current == .shortBreak ? [3, 5, 10, 15]
+                     : current == .longBreak ? [10, 15, 20, 30] : [10, 15, 20, 25, 30, 45, 50, 60, 90])
+        if model.mode == .focus {
+            Divider()
+            ForEach([AppModel.Duration.focus, .shortBreak, .longBreak].filter { $0 != current }) { other in
+                Menu("\(other.title) · \(model.minutes(for: other)) min") {
+                    lengthPicker(other, presets: other == .focus ? [15, 20, 25, 30, 45, 50, 60, 90]
+                                 : other == .shortBreak ? [3, 5, 10, 15] : [10, 15, 20, 30])
+                }
+            }
+        }
+        Divider()
+        Button("Custom…", action: model.openSettings)
+    }
+
+    @ViewBuilder private func lengthPicker(_ duration: AppModel.Duration, presets: [Int]) -> some View {
+        let current = model.minutes(for: duration)
+        ForEach(Array(Set(presets + [current])).sorted(), id: \.self) { minutes in
+            Button {
+                model.setMinutes(minutes, for: duration)
+            } label: {
+                if minutes == current { Label("\(minutes) min", systemImage: "checkmark") } else { Text("\(minutes) min") }
+            }
         }
     }
 
