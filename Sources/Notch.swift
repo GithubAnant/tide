@@ -3,20 +3,27 @@ import Combine
 import SwiftUI
 
 /// The notch home, after boring.notch: a black shape welded to the notch that
-/// grows wings with the timer while a session runs, and drops open into the
-/// full panel on hover. On a Mac without a notch it sits as a pill under the
-/// top edge.
+/// grows wings with the timer while a session runs, and drops open into a
+/// wide, short panel on hover, with a timer page and a music page. On a Mac
+/// without a notch it sits as a pill under the top edge.
 @MainActor
 final class NotchPresentation: ObservableObject {
+    enum Page { case timer, music }
+
     @Published var open = false
+    @Published var hovering = false
+    @Published var page = Page.timer
     /// The hardware notch (or a stand-in), in points.
     @Published var notch = CGSize(width: 185, height: 32)
 
-    static let wing: CGFloat = 58
+    static let wing: CGFloat = 50
     static let margin: CGFloat = 24
+    static let content: CGFloat = 150
+
+    var header: CGFloat { max(28, notch.height) }
 
     func body(open: Bool, live: Bool) -> CGSize {
-        open ? CGSize(width: PanelView.width + 48, height: notch.height + 344)
+        open ? CGSize(width: 620, height: header + Self.content + 14)
             : CGSize(width: notch.width + 12 + (live ? 2 * Self.wing : 0), height: notch.height)
     }
 
@@ -34,19 +41,21 @@ final class NotchController {
     private let frozen: Bool
     private var observers = Set<AnyCancellable>()
     private var monitors: [Any] = []
-    private var leaveTask: Task<Void, Never>?
+    private var hoverTask: Task<Void, Never>?
     private var menuOpen = false
     private var poll: Timer?
 
     /// `frozen` pins the surface open or closed for screenshots.
-    init(model: AppModel, frozen: Bool? = nil) {
+    init(model: AppModel, frozen: Bool? = nil, page: NotchPresentation.Page = .timer) {
         self.model = model
         self.frozen = frozen != nil
+        presentation.page = page
         panel.contentView = EdgeHostingView(rootView: NotchView(model: model, spotify: model.spotify, notch: presentation))
         place()
         if let frozen {
             presentation.open = frozen
             panel.allowsKey = frozen
+            panel.ignoresMouseEvents = !frozen
         }
 
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -74,7 +83,9 @@ final class NotchController {
            let left = screen.auxiliaryTopLeftArea?.width, let right = screen.auxiliaryTopRightArea?.width {
             presentation.notch = CGSize(width: frame.width - left - right, height: screen.safeAreaInsets.top)
         } else {
-            presentation.notch = CGSize(width: 185, height: max(24, frame.maxY - screen.visibleFrame.maxY))
+            // No hardware notch to hide: keep the stand-in narrow so the
+            // dial and the time sit together instead of at far ends.
+            presentation.notch = CGSize(width: 96, height: max(24, frame.maxY - screen.visibleFrame.maxY))
         }
         let size = presentation.window
         panel.setFrame(CGRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height,
@@ -116,13 +127,24 @@ final class NotchController {
         return CGRect(x: (presentation.window.width - size.width) / 2, y: 0, width: size.width, height: size.height)
     }
 
+    /// boring.notch's springs: a lively open, a critically damped close.
     private func set(open: Bool) {
         guard !frozen else { return }
-        leaveTask?.cancel()
-        leaveTask = nil
-        if presentation.open != open { presentation.open = open }
+        hoverTask?.cancel()
+        hoverTask = nil
         panel.allowsKey = open
         if !open, panel.isKeyWindow { panel.resignKey() }
+        guard presentation.open != open else { return }
+        withAnimation(open ? Motion.open : Motion.close) {
+            presentation.open = open
+            if !open { presentation.hovering = false }
+        }
+    }
+
+    private func setHovering(_ value: Bool) {
+        guard presentation.hovering != value else { return }
+        if value { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.8)) { presentation.hovering = value }
     }
 
     private var pointer: CGPoint {
@@ -144,23 +166,34 @@ final class NotchController {
         }
 
         if presentation.open {
-            let inside = bodyRect(open: true).insetBy(dx: -8, dy: -8).contains(point)
+            let inside = bodyRect(open: true).insetBy(dx: -6, dy: -6).contains(point)
             setIgnores(!inside)
             if inside || menuOpen {
-                leaveTask?.cancel()
-                leaveTask = nil
-            } else if leaveTask == nil {
-                leaveTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(0.4))
+                hoverTask?.cancel()
+                hoverTask = nil
+            } else if hoverTask == nil {
+                hoverTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(120))
                     guard !Task.isCancelled else { return }
                     self?.set(open: false)
                 }
             }
-        } else {
-            setIgnores(true)
-            if bodyRect(open: false).insetBy(dx: -6, dy: 0).contains(point) {
-                set(open: true)
-                pointerMoved()
+            return
+        }
+
+        setIgnores(true)
+        let inside = bodyRect(open: false).insetBy(dx: -8, dy: 0).contains(point)
+        setHovering(inside)
+        if !inside {
+            hoverTask?.cancel()
+            hoverTask = nil
+        } else if hoverTask == nil {
+            // A short dwell, so passing through the menu bar doesn't pop it open.
+            hoverTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(220))
+                guard let self, !Task.isCancelled else { return }
+                self.set(open: true)
+                self.pointerMoved()
             }
         }
     }
@@ -222,6 +255,7 @@ struct NotchView: View {
     @ObservedObject var spotify: Spotify
     @ObservedObject var notch: NotchPresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabs
     @State private var glow: Double = 0
     @State private var pop = false
 
@@ -231,21 +265,22 @@ struct NotchView: View {
         let open = notch.open
         let size = notch.body(open: open, live: live)
         let shape = NotchShape(top: open ? 19 : 6, bottom: open ? 24 : 14)
-        ZStack(alignment: .top) {
-            Color.black
+        VStack(spacing: 0) {
             if open {
-                PanelView(model: model, spotify: spotify)
-                    .padding(.top, notch.notch.height + 4)
+                header
+                    .transition(.opacity.animation(.easeOut(duration: 0.12)))
+                page
                     .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .offset(y: -16))
-                            .animation(motion(Motion.contents.delay(0.06))),
-                        removal: .opacity.animation(.easeOut(duration: 0.1))))
+                        insertion: .opacity.combined(with: .scale(scale: 0.94, anchor: .top))
+                            .animation(reduceMotion ? nil : Motion.contents.delay(0.05)),
+                        removal: .opacity.animation(.easeOut(duration: 0.08))))
             } else if live {
-                wings
-                    .transition(.opacity.animation(.easeOut(duration: 0.15)))
+                wings.transition(.opacity.animation(.easeOut(duration: 0.15)))
             }
         }
-        .frame(width: size.width, height: size.height)
+        .padding(.horizontal, open ? 19 + 12 : 6)
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .background(.black)
         .clipShape(shape)
         .overlay {
             shape.stroke(Palette.green, lineWidth: 2)
@@ -253,14 +288,64 @@ struct NotchView: View {
                 .opacity(glow)
                 .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(open ? 0.6 : 0), radius: 14, y: 4)
+        .shadow(color: .black.opacity(open || notch.hovering ? 0.7 : 0), radius: 6)
         .scaleEffect(pop ? 1.08 : 1, anchor: .top)
-        .animation(motion(open ? Motion.open : Motion.close), value: open)
-        .animation(motion(Motion.unfold), value: live)
+        .animation(reduceMotion ? nil : Motion.unfold, value: live)
         .frame(width: notch.window.width, height: notch.window.height, alignment: .top)
+        .compositingGroup()
         .environment(\.colorScheme, .dark)
         .onChange(of: model.completions) { celebrate() }
     }
+
+    // MARK: Open
+
+    /// Page tabs left of the notch, mode and menu right of it.
+    private var header: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                tab(.timer, symbol: "timer")
+                tab(.music, symbol: "music.note")
+            }
+            Spacer(minLength: notch.notch.width)
+            if notch.page == .timer { ModeTabs(model: model).scaleEffect(0.9, anchor: .trailing) }
+            MoreMenu(model: model)
+        }
+        .frame(height: notch.header)
+    }
+
+    private func tab(_ page: NotchPresentation.Page, symbol: String) -> some View {
+        let selected = notch.page == page
+        return Button {
+            withAnimation(.smooth(duration: 0.3)) { notch.page = page }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(selected ? .white : Palette.secondary)
+                .frame(width: 36, height: 24)
+                .background {
+                    if selected {
+                        Capsule().fill(.white.opacity(0.14)).matchedGeometryEffect(id: "tab", in: tabs)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var page: some View {
+        Group {
+            switch notch.page {
+            case .timer: TimerSection(model: model)
+            case .music: MusicSection(model: model, spotify: spotify)
+            }
+        }
+        .id(notch.page)
+        .transition(.opacity.animation(.easeInOut(duration: 0.18)))
+        .frame(maxWidth: .infinity, maxHeight: NotchPresentation.content, alignment: .center)
+        .foregroundStyle(.white)
+    }
+
+    // MARK: Closed
 
     /// The live activity: mode and progress left of the notch, time right.
     private var wings: some View {
@@ -278,12 +363,9 @@ struct NotchView: View {
                 .foregroundStyle(model.running ? .white : Palette.secondary)
                 .frame(width: NotchPresentation.wing, alignment: .center)
         }
-        .padding(.horizontal, 6)
         .frame(height: notch.notch.height)
         .foregroundStyle(.white)
     }
-
-    private func motion(_ animation: Animation) -> Animation? { reduceMotion ? nil : animation }
 
     private func celebrate() {
         withAnimation(.easeOut(duration: 0.18)) { glow = 1 }
