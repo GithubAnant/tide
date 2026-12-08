@@ -11,7 +11,6 @@ enum EdgeLayout {
     static let padBottom: CGFloat = 18.8
     static let cellSpacing: CGFloat = 31.4
     static let ring: CGFloat = 44
-    static let glyph: CGFloat = 17.3
     static let labelGap: CGFloat = 10.1
     static let labelHeight: CGFloat = 17
     static let cell = ring + labelGap + labelHeight
@@ -48,7 +47,8 @@ enum EdgeState: Equatable {
 
 @MainActor
 final class EdgePresentation: ObservableObject {
-    @Published var state = EdgeState.folded
+    @Published var state = EdgeState.folded { willSet { previous = state } }
+    private(set) var previous = EdgeState.folded
     @Published var hovered: EdgeCell?
 }
 
@@ -64,6 +64,7 @@ final class EdgeController {
     private var monitors: [Any] = []
     private var leaveTask: Task<Void, Never>?
     private var menuOpen = false
+    private var poll: Timer?
 
     init(model: AppModel, frozen: EdgeState? = nil) {
         self.model = model
@@ -71,8 +72,8 @@ final class EdgeController {
         panel = EdgePanel(contentRect: CGRect(origin: .zero, size: EdgeLayout.window))
         let host = EdgeHostingView(rootView: EdgeView(model: model, spotify: model.spotify, edge: presentation))
         panel.contentView = host
-        panel.contextMenu = { [weak model] in
-            guard let model else { return nil }
+        panel.contextMenu = { [weak self, weak model] in
+            guard let self, let model, self.bodyRect(self.presentation.state).contains(self.pointer) else { return nil }
             let menu = NSMenu()
             menu.addItem(ClosureMenuItem("Settings…") { model.openSettings() })
             menu.addItem(ClosureMenuItem(model.home.moveTitle) { model.home = model.home.other })
@@ -81,7 +82,8 @@ final class EdgeController {
             return menu
         }
         panel.onClick = { [weak self] in
-            guard let self, self.presentation.state == .rail else { return false }
+            guard let self, self.presentation.state == .rail,
+                  self.bodyRect(.rail).contains(self.pointer) else { return false }
             self.set(.open)
             return true
         }
@@ -168,16 +170,32 @@ final class EdgeController {
         leaveTask?.cancel()
         leaveTask = nil
         if presentation.state != state { presentation.state = state }
+        panel.allowsKey = state == .open
+        if state != .open, panel.isKeyWindow { panel.resignKey() }
         if state != .rail, presentation.hovered != nil { presentation.hovered = nil }
         pointerMoved()
     }
 
+    /// The cursor in window coordinates, top-left origin.
+    private var pointer: CGPoint {
+        let mouse = NSEvent.mouseLocation
+        return CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
+    }
+
     private func pointerMoved() {
         guard frozen == nil, panel.isVisible else { return }
-        let mouse = NSEvent.mouseLocation
+        let point = pointer
         let frame = panel.frame
-        let point = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
         let state = presentation.state
+        // Monitors miss moves the panel itself swallows; poll while unfolded.
+        if state == .folded { poll?.invalidate(); poll = nil }
+        else if poll == nil {
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.pointerMoved() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            poll = timer
+        }
 
         if state == .folded, !model.idle { return set(.rail) }
 
@@ -186,20 +204,24 @@ final class EdgeController {
             let pill = bodyRect(.folded)
             let zone = CGRect(x: frame.width - EdgeLayout.hotZone, y: pill.minY - 12,
                               width: EdgeLayout.hotZone, height: pill.height + 24)
-            panel.ignoresMouseEvents = true
+            setIgnores(true)
             if zone.contains(point) { set(.rail) }
         case .rail:
             let body = bodyRect(.rail)
             let inside = body.insetBy(dx: -6, dy: 0).contains(point)
-            panel.ignoresMouseEvents = !inside
+            setIgnores(!inside)
             let hovered = inside ? cell(at: point.y) : nil
             if presentation.hovered != hovered { presentation.hovered = hovered }
             inside ? cancelLeave() : scheduleLeave(after: 0.45)
         case .open:
             let inside = bodyRect(.open).insetBy(dx: -8, dy: -8).contains(point)
-            panel.ignoresMouseEvents = !inside
+            setIgnores(!inside)
             inside || menuOpen ? cancelLeave() : scheduleLeave(after: 0.6)
         }
+    }
+
+    private func setIgnores(_ value: Bool) {
+        if panel.ignoresMouseEvents != value { panel.ignoresMouseEvents = value }
     }
 
     private func cell(at y: CGFloat) -> EdgeCell? {
@@ -242,13 +264,16 @@ private final class EdgePanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         hidesOnDeactivate = false
-        becomesKeyOnlyIfNeeded = true
         isMovable = false
         isReleasedWhenClosed = false
         ignoresMouseEvents = true
+        acceptsMouseMovedEvents = true
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Key only while the full panel is open, so its controls take clicks.
+    /// Non-activating: the app underneath stays frontmost.
+    var allowsKey = false
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 
     override func sendEvent(_ event: NSEvent) {
@@ -356,21 +381,23 @@ struct EdgeView: View {
         ZStack(alignment: .topLeading) {
             // Contents live inside the body and are clipped to it, so nothing
             // can draw past the black while it grows or shrinks.
-            ZStack(alignment: .trailing) {
+            ZStack {
                 Color.black
                 if edge.state == .open {
                     PanelView(model: model, spotify: spotify)
                         .frame(width: EdgeLayout.open.width, height: EdgeLayout.open.height)
+                        .offset(x: (bodySize.width - EdgeLayout.open.width) / 2)
                         .transition(.asymmetric(
                             insertion: .opacity.combined(with: .offset(x: 24))
                                 .animation(motion(Motion.contents.delay(0.06))),
                             removal: .opacity.animation(.easeOut(duration: 0.1))))
                 }
             }
-            .frame(width: bodySize.width, height: bodySize.height, alignment: .trailing)
+            .frame(width: bodySize.width, height: bodySize.height)
             .clipShape(EdgeShape())
             .position(x: window.width - bodySize.width / 2, y: window.height / 2)
-            .animation(motion(edge.state == .open ? Motion.open : Motion.unfold), value: edge.state)
+            .animation(motion(edge.state == .open ? Motion.open : edge.previous == .open ? Motion.close : Motion.unfold),
+                       value: edge.state)
             .animation(motion(Motion.unfold), value: cells.count)
 
             rail

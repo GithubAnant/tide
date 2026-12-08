@@ -75,18 +75,27 @@ struct Visualizer: View {
     var color: Color = .white
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.3)) { context in
-            let seed = Int(context.date.timeIntervalSinceReferenceDate / 0.3)
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<4, id: \.self) { index in
-                    Capsule()
-                        .fill(color)
-                        .frame(width: 2.5, height: 14 * (playing ? Self.level(seed, index) : 0.3))
+        Group {
+            if playing {
+                TimelineView(.periodic(from: .now, by: 0.3)) { context in
+                    bars(seed: Int(context.date.timeIntervalSinceReferenceDate / 0.3))
                 }
+            } else {
+                bars(seed: nil)
             }
-            .frame(height: 14)
-            .animation(.easeInOut(duration: 0.3), value: seed)
         }
+        .frame(width: 16, height: 14)
+    }
+
+    private func bars(seed: Int?) -> some View {
+        HStack(spacing: 2) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule()
+                    .fill(color)
+                    .frame(width: 2.5, height: 14 * (seed.map { Self.level($0, index) } ?? 0.3))
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: seed)
     }
 
     private static func level(_ seed: Int, _ index: Int) -> CGFloat {

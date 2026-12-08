@@ -64,7 +64,7 @@ final class AppModel: ObservableObject {
 
     init(preview: Bool) {
         self.preview = preview
-        spotify = Spotify(preview: false)
+        spotify = Spotify()
         home = storedHome
         session = Session(plan: plan(for: .focus))
         if preview {

@@ -2,11 +2,8 @@ import SwiftUI
 
 /// Black surfaces, white ink, colour only where it carries a reading.
 enum Palette {
-    static let surface = Color.black
     static let secondary = Color(white: 0.5)            // #808080
     static let track = Color.white.opacity(0.188)
-    static let fill = Color.white.opacity(0.08)
-
 }
 
 /// Springs, from codenotch's fold and boring.notch's open/close.

@@ -314,7 +314,6 @@ struct Dial: View {
                 .trim(from: 0, to: progress.clamped)
                 .stroke(tint, style: StrokeStyle(lineWidth: arc, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(Motion.reading, value: progress)
         }
     }
 }
@@ -370,7 +369,6 @@ struct TimerDial: View {
                     .opacity(value > 0 ? 1 : 0)
             }
             .frame(width: size, height: size)
-            .animation(Motion.reading, value: value)
         }
         .aspectRatio(1, contentMode: .fit)
     }

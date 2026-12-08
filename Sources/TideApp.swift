@@ -8,7 +8,7 @@ struct TideApp: App {
 
     var body: some Scene {
         MenuBarExtra(isInserted: Binding(get: { model.home == .menuBar },
-                                         set: { if !$0 { model.home = .edge } })) {
+                                         set: { if !$0, model.home != .edge { model.home = .edge } })) {
             PanelView(model: model, spotify: model.spotify)
                 .padding(20)
                 .background(.black)
@@ -54,6 +54,10 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openSettings = { [weak self] in self?.showSettings() }
+        if let index = Self.arguments.firstIndex(of: "--mode"), index + 1 < Self.arguments.count,
+           let mode = Mode(rawValue: Self.arguments[index + 1]) {
+            model.select(mode)
+        }
         edge = EdgeController(model: model, frozen: Self.frozen)
     }
 

@@ -28,7 +28,6 @@ final class Spotify: ObservableObject {
 
     private static let bundleID = "com.spotify.client"
     private let bridge = SpotifyBridge()
-    private let preview: Bool
     private var observers = Set<AnyCancellable>()
     private var refreshTask: Task<Void, Never>?
     private var refreshAgain = false
@@ -36,15 +35,7 @@ final class Spotify: ObservableObject {
     private var fadeTask: Task<Void, Never>?
     private var fadeVolume: (original: Int, latest: Int, pid: pid_t)?
 
-    init(preview: Bool) {
-        self.preview = preview
-        if preview {
-            isRunning = true
-            nowPlaying = NowPlaying(title: "Still Water", artist: "Deep Focus", isPlaying: true,
-                                    position: 104, duration: 218)
-            return
-        }
-
+    init() {
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             workspace.publisher(for: name)
@@ -85,7 +76,7 @@ final class Spotify: ObservableObject {
     }
 
     func open() {
-        guard !preview, !isRunning else { return }
+        guard !isRunning else { return }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) else {
             error = "Spotify desktop app is missing."
             return
@@ -126,7 +117,6 @@ final class Spotify: ObservableObject {
     }
 
     private func command(_ command: SpotifyBridge.Command) {
-        guard !preview else { return }
         cancelFade()
         bridge.enqueue(command) { [weak self] result in
             self?.report(result)
@@ -135,7 +125,6 @@ final class Spotify: ObservableObject {
     }
 
     func refresh() {
-        guard !preview else { return }
         isRunning = SpotifyBridge.runningPID != nil
         guard isRunning else {
             nowPlaying = NowPlaying()
@@ -208,7 +197,6 @@ final class Spotify: ObservableObject {
     }
 
     func fadeOutAndPause(seconds: TimeInterval) {
-        guard !preview else { return }
         cancelFade()
         fadeTask = Task { [weak self, bridge] in
             guard let pid = SpotifyBridge.runningPID,
