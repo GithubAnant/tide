@@ -94,6 +94,13 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         if busy { throw NSError(domain: "Tide", code: 1, userInfo: [NSLocalizedDescriptionKey: "A session is running."]) }
     }
 
+    /// Tide has no Dock icon, so opening it again from Finder or Spotlight
+    /// would otherwise do nothing visible: show Settings instead.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { showSettings() }
+        return false
+    }
+
     func showOnboarding() {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView],
                               backing: .buffered, defer: false)
