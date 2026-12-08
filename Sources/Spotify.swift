@@ -20,40 +20,100 @@ struct NowPlaying {
     }
 }
 
+enum MusicPreference: String, CaseIterable {
+    case automatic = "Automatic"
+    case spotify = "Spotify"
+    case appleMusic = "Apple Music"
+    case youtubeMusic = "YouTube Music"
+}
+
+enum MusicPlayer: CaseIterable, Sendable {
+    case spotify, appleMusic, youtubeMusic
+
+    var name: String {
+        switch self {
+        case .spotify: MusicPreference.spotify.rawValue
+        case .appleMusic: MusicPreference.appleMusic.rawValue
+        case .youtubeMusic: MusicPreference.youtubeMusic.rawValue
+        }
+    }
+
+    var bundleID: String {
+        switch self {
+        case .spotify: "com.spotify.client"
+        case .appleMusic: "com.apple.Music"
+        case .youtubeMusic: "com.github.th-ch.youtube-music"
+        }
+    }
+
+    @MainActor var runningApplication: NSRunningApplication? {
+        NSWorkspace.shared.runningApplications.first {
+            $0.bundleIdentifier == bundleID && !$0.isTerminated
+        }
+    }
+}
+
 @MainActor
 final class Spotify: ObservableObject {
     @Published private(set) var nowPlaying = NowPlaying()
     @Published private(set) var isRunning = false
     @Published private(set) var error: String?
+    @Published var preference = MusicPreference(rawValue: UserDefaults.standard.string(forKey: "musicPlayer") ?? "") ?? .automatic {
+        didSet {
+            UserDefaults.standard.set(preference.rawValue, forKey: "musicPlayer")
+            selectPlayer()
+            refresh()
+        }
+    }
 
-    private static let bundleID = "com.spotify.client"
-    private let bridge = SpotifyBridge()
+    private var preferredPlayer: MusicPlayer? {
+        MusicPlayer.allCases.first { $0.name == preference.rawValue }
+    }
+
+    var playerName: String { (activePlayer ?? preferredPlayer ?? .spotify).name }
+    var supportsPlaylists: Bool { activePlayer == .spotify }
+    var supportsShuffle: Bool { activePlayer != nil }
+    var supportsRepeat: Bool { activePlayer != nil }
+
+    private let scripts = ScriptMusicBackend()
+    private let youtube = YouTubeMusicBackend()
+    private var activePlayer: MusicPlayer?
+    private var lastUsed: MusicPlayer?
+    private var snapshots: [MusicPlayer: Result<NowPlaying, MusicFailure>] = [:]
     private var observers = Set<AnyCancellable>()
-    private var refreshTask: Task<Void, Never>?
-    private var refreshAgain = false
+    private var refreshing = Set<MusicPlayer>()
+    private var pendingRefresh = Set<MusicPlayer>()
+    private var pollTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var trackEndTask: Task<Void, Never>?
+    private var commandTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
-    private var fadeVolume: (original: Int, latest: Int)?
+    private var fadeVolume: (player: MusicPlayer, original: Int, latest: Int)?
 
     init() {
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             workspace.publisher(for: name)
-                .filter {
-                    let app = $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                    return app?.bundleIdentifier == Self.bundleID
-                }
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.refresh() }
+                .sink { [weak self] notification in
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    guard let player = MusicPlayer.allCases.first(where: { $0.bundleID == app?.bundleIdentifier }) else { return }
+                    self?.updatePolling()
+                    self?.refresh([player])
+                }
                 .store(in: &observers)
         }
 
-        DistributedNotificationCenter.default()
-            .publisher(for: Notification.Name("com.spotify.client.PlaybackStateChanged"))
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refresh() }
-            .store(in: &observers)
+        for (name, player): (String, MusicPlayer) in [
+            ("com.spotify.client.PlaybackStateChanged", .spotify),
+            ("com.apple.Music.playerInfo", .appleMusic)
+        ] {
+            DistributedNotificationCenter.default().publisher(for: Notification.Name(name))
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.refresh([player]) }
+                .store(in: &observers)
+        }
+        updatePolling()
         refresh()
     }
 
@@ -78,8 +138,9 @@ final class Spotify: ObservableObject {
 
     func open() {
         guard !isRunning else { return }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) else {
-            error = "Spotify desktop app is missing."
+        let player = preferredPlayer ?? .spotify
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.bundleID) else {
+            error = "\(player.name) desktop app is missing."
             return
         }
         NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] _, failure in
@@ -91,260 +152,256 @@ final class Spotify: ObservableObject {
     }
 
     func play(_ playlistURI: String, activityID: String? = nil) {
-        guard let uri = Self.playlistURI(playlistURI) else { return }
+        guard supportsPlaylists, let uri = Self.playlistURI(playlistURI) else { return }
         command(.playlist(uri, activityID: activityID ?? uri))
     }
 
-    func playPause() { command(.script("playpause")) }
-    func next() { command(.script("next track")) }
-    func previous() { command(.script("previous track")) }
-    func pause() { command(.script("pause")) }
+    func playPause() { command(.playPause) }
+    func next() { command(.next) }
+    func previous() { command(.previous) }
+    func pause() { command(.pause) }
+
     func seek(to seconds: TimeInterval) {
+        guard isRunning, seconds.isFinite else { return }
         nowPlaying.position = max(0, min(nowPlaying.duration, seconds))
         nowPlaying.sampledAt = Date()
-        command(.script("set player position to \(Int(nowPlaying.position))"))
-    }
-    func setVolume(_ value: Int) {
-        nowPlaying.volume = max(0, min(100, value))
-        command(.script("set sound volume to \(nowPlaying.volume)"))
-    }
-    func toggleShuffle() {
-        nowPlaying.shuffling.toggle()
-        command(.script("set shuffling to not shuffling"))
-    }
-    func toggleRepeat() {
-        nowPlaying.repeating.toggle()
-        command(.script("set repeating to not repeating"))
+        command(.seek(nowPlaying.position))
     }
 
-    private func command(_ command: SpotifyBridge.Command) {
+    func setVolume(_ value: Int) {
+        guard isRunning else { return }
+        nowPlaying.volume = max(0, min(100, value))
+        command(.volume(nowPlaying.volume))
+    }
+
+    func toggleShuffle() {
+        guard supportsShuffle else { return }
+        command(.shuffle)
+    }
+
+    func toggleRepeat() {
+        guard supportsRepeat else { return }
+        command(.repeatMode)
+    }
+
+    private func command(_ command: MusicCommand) {
+        guard let player = activePlayer, let app = player.runningApplication else { return }
         cancelFade()
-        bridge.enqueue(command) { [weak self] result in
-            self?.report(result)
-            // Spotify applies changes a beat later; reading back at once undoes the optimistic flip.
+        lastUsed = player
+        enqueue { [weak self] in
+            guard let self, self.activePlayer == player, !app.isTerminated else { return }
+            let result = await self.execute(command, on: player)
+            if self.activePlayer == player { self.report(result, on: player) }
             Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(700))
-                self?.refresh()
+                self?.refresh([player])
             }
         }
     }
 
-    func refresh() {
-        isRunning = SpotifyBridge.isRunning
-        guard isRunning else {
-            nowPlaying = NowPlaying()
-            artworkTask?.cancel()
-            error = nil
+    private func enqueue(_ operation: @escaping @MainActor () async -> Void) {
+        let previous = commandTask
+        commandTask = Task {
+            await previous?.value
+            await operation()
+        }
+    }
+
+    func refresh() { refresh(Set(MusicPlayer.allCases)) }
+
+    private func refresh(_ players: Set<MusicPlayer>) {
+        for player in MusicPlayer.allCases where players.contains(player) {
+            refresh(player)
+        }
+    }
+
+    private func refresh(_ player: MusicPlayer) {
+        guard let app = player.runningApplication else {
+            snapshots[player] = nil
+            if activePlayer == player { selectPlayer() }
             return
         }
-        guard refreshTask == nil else {
-            refreshAgain = true
+        guard refreshing.insert(player).inserted else {
+            pendingRefresh.insert(player)
             return
         }
-        refreshTask = Task { [weak self, bridge] in
-            let result = await bridge.run(.script("""
-                set playback to player state as text
-                try
-                    set song to current track
-                    set trackName to name of song
-                    set trackArtist to artist of song
-                    set artURL to artwork url of song
-                    set trackPosition to player position
-                    set trackDuration to duration of song
-                    set shuffleState to shuffling
-                    set repeatState to repeating
-                    set volumeLevel to sound volume
-                    set AppleScript's text item delimiters to (ASCII character 30)
-                    return {playback, trackName, trackArtist, artURL, trackPosition, trackDuration, shuffleState, repeatState, volumeLevel} as text
-                on error
-                    return playback
-                end try
-                """))
+        Task { [weak self] in
             guard let self else { return }
-            self.refreshTask = nil
-            if self.isRunning, self.report(result), case let .success(output) = result {
-                self.updatePlaying(output)
+            let result = await self.read(player)
+            self.refreshing.remove(player)
+            if !app.isTerminated {
+                self.snapshots[player] = result
+                self.selectPlayer(updated: player)
             }
-            if self.refreshAgain {
-                self.refreshAgain = false
-                self.refresh()
+            if self.pendingRefresh.remove(player) != nil { self.refresh(player) }
+        }
+    }
+
+    private func updatePolling() {
+        guard MusicPlayer.youtubeMusic.runningApplication != nil else {
+            pollTask?.cancel()
+            pollTask = nil
+            youtube.resetConnection()
+            return
+        }
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                self.refresh([.youtubeMusic])
             }
         }
     }
 
-    private func updatePlaying(_ output: String) {
-        let fields = output.components(separatedBy: "\u{001E}")
-        var state = NowPlaying(isPlaying: fields.first == "playing")
+    private func selectPlayer(updated: MusicPlayer? = nil) {
+        let running = MusicPlayer.allCases.filter { $0.runningApplication != nil }
+        let playing = running.filter { (try? snapshots[$0]?.get())?.isPlaying == true }
+        let chosen: MusicPlayer?
+        if let activePlayer, playing.contains(activePlayer) {
+            chosen = activePlayer
+        } else if let preferredPlayer {
+            chosen = running.contains(preferredPlayer) ? preferredPlayer : nil
+        } else {
+            chosen = playing.first
+                ?? lastUsed.flatMap { running.contains($0) ? $0 : nil }
+                ?? running.first
+        }
+
+        let previous = activePlayer
+        if chosen != previous {
+            cancelFade()
+            activePlayer = chosen
+        }
+        guard updated == nil || chosen == updated || chosen != previous else { return }
+        isRunning = chosen != nil
+        guard let chosen else {
+            if previous != nil { error = nil }
+            updatePlaying(NowPlaying(), switched: previous != nil)
+            return
+        }
+
+        let snapshot = snapshots[chosen]
+        let state = (try? snapshot?.get()) ?? NowPlaying()
+        if state.isPlaying { lastUsed = chosen }
+        if let snapshot { report(snapshot, on: chosen) }
+        else if previous != chosen { error = nil }
+        updatePlaying(state, switched: previous != chosen)
+    }
+
+    private func updatePlaying(_ newState: NowPlaying, switched: Bool) {
+        var state = newState
         let previousURL = nowPlaying.artworkURL
-        if fields.count == 9 {
-            state.title = fields[1]
-            state.artist = fields[2]
-            state.artworkURL = URL(string: fields[3]).flatMap { $0.scheme == "https" ? $0 : nil }
-            state.position = Double(fields[4]) ?? 0
-            state.duration = (Double(fields[5]) ?? 0) / 1000
-            state.shuffling = fields[6] == "true"
-            state.repeating = fields[7] == "true"
-            state.volume = Int(fields[8]) ?? 50
-            if previousURL == state.artworkURL { state.artwork = nowPlaying.artwork }
+        if !switched, previousURL == state.artworkURL, state.artworkURL != nil {
+            state.artwork = nowPlaying.artwork
         }
         nowPlaying = state
-        // Spotify posts no change when repeat replays the same track, so read
-        // the player again once this track should have ended.
+
         trackEndTask?.cancel()
-        if state.isPlaying, state.duration > 0 {
-            let left = max(0, state.duration - state.position) + 0.5
+        if let player = activePlayer, state.isPlaying, state.duration > 0 {
+            let left = max(0, state.duration - state.elapsed(at: Date())) + 0.5
             trackEndTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(left))
                 guard !Task.isCancelled else { return }
-                self?.refresh()
+                self?.refresh([player])
             }
         }
 
-        if previousURL != state.artworkURL {
-            artworkTask?.cancel()
-            if let url = state.artworkURL {
-                artworkTask = Task { [weak self] in
-                    guard let (data, _) = try? await URLSession.shared.data(from: url),
-                          !Task.isCancelled, self?.nowPlaying.artworkURL == url else { return }
-                    self?.nowPlaying.artwork = NSImage(data: data)
-                }
+        guard switched || previousURL != state.artworkURL else { return }
+        artworkTask?.cancel()
+        if let url = state.artworkURL {
+            artworkTask = Task { [weak self] in
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                      !Task.isCancelled, self?.nowPlaying.artworkURL == url else { return }
+                self?.nowPlaying.artwork = NSImage(data: data)
             }
         }
     }
 
     func fadeOutAndPause(seconds: TimeInterval) {
         cancelFade()
-        fadeTask = Task { [weak self, bridge] in
-            guard case let .success(value) = await bridge.run(.script("return sound volume")),
-                  let original = Int(value), !Task.isCancelled else { return }
+        guard let player = activePlayer, let app = player.runningApplication else { return }
+        let pendingCommand = commandTask
+        fadeTask = Task { [weak self] in
+            await pendingCommand?.value
+            guard let self, !Task.isCancelled, !app.isTerminated,
+                  case let .success(original) = await self.volume(on: player),
+                  !Task.isCancelled else { return }
             let steps = 20
             let deadline = Date().addingTimeInterval(seconds)
             var latest = original
             for step in 1...steps {
                 let target = deadline.addingTimeInterval(-seconds * Double(steps - step) / Double(steps))
                 try? await Task.sleep(for: .seconds(max(0, target.timeIntervalSinceNow)))
-                guard let self, !Task.isCancelled else { return }
+                guard !Task.isCancelled, !app.isTerminated else { return }
                 let volume = (original * (steps - step)) / steps
-                self.fadeVolume = (original, volume)
-                let result = await bridge.run(.script("""
-                    if sound volume is not \(latest) then return "changed"
-                    set sound volume to \(volume)
-                    return "set"
-                    """))
+                self.fadeVolume = (player, original, volume)
+                let result = await self.execute(.replaceVolume(expected: latest, with: volume), on: player)
                 guard !Task.isCancelled else { return }
-                guard case .success("set") = result else {
+                guard case .success(true) = result else {
                     self.fadeVolume = nil
                     self.fadeTask = nil
-                    if case .success("changed") = result { self.pause() }
-                    else { self.report(result) }
+                    if case .success(false) = result { self.pause() }
+                    else { self.report(result, on: player) }
                     return
                 }
                 latest = volume
             }
-            guard let self, !Task.isCancelled else { return }
+            guard !Task.isCancelled, !app.isTerminated else { return }
+            let result = await self.execute(.pause, on: player)
+            guard !Task.isCancelled else { return }
             self.fadeVolume = nil
             self.fadeTask = nil
-            let result = await bridge.run(.script("""
-                pause
-                if sound volume is 0 then set sound volume to \(original)
-                """))
-            self.report(result)
-            self.refresh()
+            if !app.isTerminated {
+                _ = await self.execute(.replaceVolume(expected: latest, with: original), on: player)
+            }
+            self.report(result, on: player)
+            self.refresh([player])
         }
     }
 
     func cancelFade() {
-        fadeTask?.cancel()
+        let cancelled = fadeTask
+        cancelled?.cancel()
         fadeTask = nil
         guard let volume = fadeVolume else { return }
         fadeVolume = nil
-        bridge.enqueue(.script("""
-            if sound volume is \(volume.latest) then set sound volume to \(volume.original)
-            """))
+        guard let app = volume.player.runningApplication else { return }
+        enqueue { [weak self] in
+            await cancelled?.value
+            guard !app.isTerminated else { return }
+            _ = await self?.execute(.replaceVolume(expected: volume.latest, with: volume.original), on: volume.player)
+        }
     }
 
-    @discardableResult
-    private func report(_ result: Result<String, SpotifyBridge.Failure>) -> Bool {
+    private func read(_ player: MusicPlayer) async -> Result<NowPlaying, MusicFailure> {
+        guard player.runningApplication != nil else { return .failure(.closed) }
+        if player == .youtubeMusic { return await youtube.read() }
+        return await scripts.read(player)
+    }
+
+    private func execute(_ command: MusicCommand, on player: MusicPlayer) async -> Result<Bool, MusicFailure> {
+        guard player.runningApplication != nil else { return .failure(.closed) }
+        if player == .youtubeMusic { return await youtube.execute(command) }
+        return await scripts.execute(command, on: player)
+    }
+
+    private func volume(on player: MusicPlayer) async -> Result<Int, MusicFailure> {
+        if player == .youtubeMusic { return await youtube.volume() }
+        return await scripts.volume(on: player)
+    }
+
+    private func report<T>(_ result: Result<T, MusicFailure>, on player: MusicPlayer) {
+        guard activePlayer == player else { return }
         switch result {
         case .success: error = nil
-        case .failure(.closed): return false
-        case .failure(.denied): error = "Allow Tide to control Spotify in System Settings → Privacy & Security → Automation."
-        case .failure(.script): error = "Tide couldn’t connect to Spotify."
+        case .failure(.closed): break
+        case .failure(.denied):
+            error = "Allow Tide to control \(player.name) in System Settings → Privacy & Security → Automation."
+        case .failure(.connection):
+            error = player == .youtubeMusic
+                ? "Enable the YouTube Music API Server plugin and approve Tide’s connection."
+                : "Tide couldn’t connect to \(player.name)."
         }
-        return error == nil
-    }
-}
-
-private final class SpotifyBridge: @unchecked Sendable {
-    enum Command {
-        case script(String)
-        case playlist(String, activityID: String)
-    }
-
-    enum Failure: Error { case closed, denied, script }
-
-    private let queue = DispatchQueue(label: "com.anant.tide.spotify")
-    private var lastPlaylist: (uri: String, activityID: String)?
-
-    /// Main thread only: the running-app list goes stale when read off it.
-    @MainActor static var isRunning: Bool {
-        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.spotify.client" && !$0.isTerminated }
-    }
-
-    func run(_ command: Command) async -> Result<String, Failure> {
-        await withCheckedContinuation { continuation in
-            enqueue(command) { continuation.resume(returning: $0) }
-        }
-    }
-
-    func enqueue(_ command: Command, done: (@MainActor (Result<String, Failure>) -> Void)? = nil) {
-        queue.async {
-            let result = self.execute(command)
-            if let done { DispatchQueue.main.async { done(result) } }
-        }
-    }
-
-    /// The script itself checks Spotify is running, so this never launches it.
-    private func execute(_ command: Command) -> Result<String, Failure> {
-        switch command {
-        case let .script(source):
-            let result = script(source)
-            if case .failure(.closed) = result { lastPlaylist = nil }
-            return result
-        case let .playlist(uri, activityID):
-            if let lastPlaylist, lastPlaylist.uri == uri, lastPlaylist.activityID == activityID {
-                return script("play")
-            }
-            let result = script("play track \"\(uri)\"")
-            if case .success = result { lastPlaylist = (uri, activityID) }
-            return result
-        }
-    }
-
-    private func script(_ source: String) -> Result<String, Failure> {
-        // Checking both before spawning and inside the script avoids targeting a stopped player.
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", """
-            if application id "com.spotify.client" is not running then return "TIDE_SPOTIFY_CLOSED"
-            with timeout of 4 seconds
-                tell application id "com.spotify.client"
-                    \(source)
-                end tell
-            end timeout
-            """]
-        process.standardOutput = output
-        process.standardError = output
-        do { try process.run() }
-        catch { return .failure(.script) }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let value = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
-        guard process.terminationStatus == 0 else {
-            return .failure(value.contains("-1743") ? .denied : .script)
-        }
-        if value == "TIDE_SPOTIFY_CLOSED" { return .failure(.closed) }
-        return .success(value)
     }
 }
