@@ -41,7 +41,7 @@ enum MenuMark {
 }
 
 @MainActor
-final class TideDelegate: NSObject, NSApplicationDelegate {
+final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     private static let arguments = ProcessInfo.processInfo.arguments
     /// `--shot-open` / `--shot-rail`: freeze the edge in one state with sample data, for screenshots.
     private static let frozen: EdgeState? = arguments.contains("--shot-open") ? .open
@@ -63,13 +63,14 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
         model.openSettings = { [weak self] in self?.showSettings() }
         if Self.frozen == nil, Self.frozenNotch == nil {
             updaterController = SPUStandardUpdaterController(
-                startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
+                startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil
             )
             model.checkForUpdates = { [weak self] in self?.updaterController?.checkForUpdates(nil) }
         }
         if let index = Self.arguments.firstIndex(of: "--mode"), index + 1 < Self.arguments.count,
            let mode = Mode(rawValue: Self.arguments[index + 1]) {
             model.select(mode)
+            model.reset() // screenshots start mid-session; land on the picked mode
         }
         if let frozenNotch = Self.frozenNotch {
             notch = NotchController(model: model, frozen: frozenNotch, page: Self.notchShot == "music" ? .music : .timer)
@@ -77,6 +78,14 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
             edge = EdgeController(model: model, frozen: Self.frozen)
             notch = NotchController(model: model)
         }
+    }
+
+    /// Never interrupt a session with an update prompt: background checks
+    /// wait until the clock is idle. "Check for Updates…" always runs.
+    nonisolated func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        guard updateCheck == .updatesInBackground else { return }
+        let busy = MainActor.assumeIsolated { !Self.sharedModel.idle }
+        if busy { throw NSError(domain: "Tide", code: 1, userInfo: [NSLocalizedDescriptionKey: "A session is running."]) }
     }
 
     func showSettings() {
