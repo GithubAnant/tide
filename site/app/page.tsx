@@ -144,7 +144,7 @@ export default function Home() {
               src="/hero.webp"
               width={2400}
               height={1500}
-              alt="A Mac desktop with a flowing teal and orange wallpaper. Tide's panel hangs from the notch, showing a Focus timer at 16:46 and the playing track."
+              alt="A Mac desktop with a photo of sailboats off a palm-lined island. Tide's panel hangs from the notch, showing a Focus timer at 16:46 and the playing track."
             />
             <figcaption className="stage-tag">focus mode, in the notch</figcaption>
           </figure>
