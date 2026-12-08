@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>px</title>
+<body style="margin:0;background:#1c1c1e;padding:16px;display:grid;grid-template-columns:repeat(6,auto);gap:16px 24px;width:max-content">
+<script>
+const fs=['current.png','a-riptide-dial.svg','b-harvest-moon.svg','c-paper-dial.svg','d-notch-spill.svg','e-ink-wave.svg'];
+for (const sz of [32,16]) for (const f of fs) { const c=document.createElement('canvas'); c.width=c.height=sz; c.style.cssText='width:256px;height:256px;image-rendering:pixelated'; document.body.append(c);
+  const im=new Image(); im.onload=()=>{const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(im,0,0,sz,sz)}; im.src=f+'?v='+Date.now(); }
+</script>
