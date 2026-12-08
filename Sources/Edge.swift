@@ -81,11 +81,21 @@ final class EdgeController {
             menu.addItem(ClosureMenuItem("Quit Tide") { NSApp.terminate(nil) })
             return menu
         }
-        panel.onClick = { [weak self] in
-            guard let self, self.presentation.state == .rail,
-                  self.bodyRect(.rail).contains(self.pointer) else { return false }
-            self.set(.open)
-            return true
+        panel.railHit = { [weak self] in
+            guard let self else { return false }
+            return self.presentation.state == .rail && self.bodyRect(.rail).contains(self.pointer)
+        }
+        panel.onTap = { [weak self] in self?.set(.open) }
+        panel.onDrag = { [weak self] dy in
+            guard let self else { return }
+            self.presentation.hovered = nil
+            self.offset += dy
+            self.place()
+        }
+        panel.onDragEnd = { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(Double(self.offset), forKey: "edgeOffset")
+            self.pointerMoved()
         }
         place()
 
@@ -107,6 +117,9 @@ final class EdgeController {
         model.$home.removeDuplicates()
             .sink { [weak self] home in self?.setVisible(home == .edge || frozen != nil) }
             .store(in: &observers)
+        model.$completions.dropFirst()
+            .sink { [weak self] _ in self?.reveal() }
+            .store(in: &observers)
         model.$session.map { $0.clock.isIdle }.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.pointerMoved() }
@@ -115,10 +128,17 @@ final class EdgeController {
 
     private var cells: [EdgeCell] { EdgeView.cells(for: model) }
 
+    /// How far the surface has been slid up the edge from centre, in points.
+    private var offset = CGFloat(UserDefaults.standard.double(forKey: "edgeOffset"))
+
     private func place() {
         guard let screen = NSScreen.screens.first else { return }
         let size = EdgeLayout.window
-        panel.setFrame(CGRect(x: screen.frame.maxX - size.width, y: screen.frame.midY - size.height / 2,
+        // Keep the open panel on screen wherever the rail was slid to.
+        let reach = max(0, (screen.visibleFrame.height - EdgeLayout.open.height) / 2 - 8)
+        offset = min(max(offset, -reach), reach)
+        panel.setFrame(CGRect(x: screen.frame.maxX - size.width,
+                              y: screen.visibleFrame.midY - size.height / 2 + offset,
                               width: size.width, height: size.height), display: true)
     }
 
@@ -149,6 +169,21 @@ final class EdgeController {
             guard let self, self.presentation.state == .open else { return }
             self.set(self.resting)
         }) { monitors.append(clicks) }
+    }
+
+    /// A segment just ended: come out for a few seconds even if idle.
+    private func reveal() {
+        guard frozen == nil, presentation.state == .folded else { return }
+        set(.rail)
+        leaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard let self, !Task.isCancelled else { return }
+            self.leaveTask = nil
+            self.pointerMoved()
+            if self.presentation.state == .rail, !self.bodyRect(.rail).contains(self.pointer) {
+                self.set(self.resting)
+            }
+        }
     }
 
     /// Where the surface settles when nobody is using it.
@@ -252,8 +287,11 @@ final class EdgeController {
 
 private final class EdgePanel: NSPanel {
     var contextMenu: (() -> NSMenu?)?
-    /// Returns true when the click was taken (the rail opening).
-    var onClick: (() -> Bool)?
+    /// Whether a press here belongs to the rail (tap opens, drag slides it).
+    var railHit: (() -> Bool)?
+    var onTap: (() -> Void)?
+    var onDrag: ((CGFloat) -> Void)?
+    var onDragEnd: (() -> Void)?
 
     init(contentRect: CGRect) {
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel],
@@ -276,12 +314,26 @@ private final class EdgePanel: NSPanel {
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 
+    /// codenotch's pattern: own the press until the button lifts. A press that
+    /// travels more than a few points is a drag along the edge, else a tap.
+    private func track(from start: NSEvent) {
+        var travelled: CGFloat = 0
+        var dragging = false
+        while let event = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if event.type == .leftMouseUp { break }
+            travelled += abs(event.deltaY)
+            if !dragging, travelled > 4 { dragging = true }
+            if dragging { onDrag?(-event.deltaY) }
+        }
+        dragging ? onDragEnd?() : onTap?()
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .rightMouseDown, let menu = contextMenu?(), let view = contentView {
             NSMenu.popUpContextMenu(menu, with: event, for: view)
             return
         }
-        if event.type == .leftMouseDown, onClick?() == true { return }
+        if event.type == .leftMouseDown, railHit?() == true { return track(from: event) }
         super.sendEvent(event)
     }
 }
@@ -359,6 +411,20 @@ struct EdgeView: View {
     @ObservedObject var spotify: Spotify
     @ObservedObject var edge: EdgePresentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var glow: Double = 0
+    @State private var pop = false
+
+    /// A finished segment: the outline flashes green and the body swells once.
+    private func celebrate() {
+        withAnimation(.easeOut(duration: 0.18)) { glow = 1 }
+        if !reduceMotion { withAnimation(.spring(response: 0.28, dampingFraction: 0.55)) { pop = true } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation(Motion.unfold) { pop = false }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            withAnimation(.easeOut(duration: 1.6)) { glow = 0 }
+        }
+    }
 
     static func cells(for model: AppModel) -> [EdgeCell] {
         model.cycleLength > 0 ? [.timer, .cycle, .music] : [.timer, .music]
@@ -395,6 +461,14 @@ struct EdgeView: View {
             }
             .frame(width: bodySize.width, height: bodySize.height)
             .clipShape(EdgeShape())
+            .overlay {
+                EdgeShape()
+                    .stroke(Palette.green, lineWidth: 2)
+                    .shadow(color: Palette.green, radius: 10)
+                    .shadow(color: Palette.green.opacity(0.6), radius: 22)
+                    .opacity(glow)
+                    .allowsHitTesting(false)
+            }
             .position(x: window.width - bodySize.width / 2, y: window.height / 2)
             .animation(motion(edge.state == .open ? Motion.open : edge.previous == .open ? Motion.close : Motion.unfold),
                        value: edge.state)
@@ -403,8 +477,10 @@ struct EdgeView: View {
             rail
             card
         }
+        .scaleEffect(pop ? 1.07 : 1, anchor: .trailing)
         .frame(width: window.width, height: window.height)
         .environment(\.colorScheme, .dark)
+        .onChange(of: model.completions) { celebrate() }
     }
 
     // MARK: Rail
@@ -622,3 +698,4 @@ private struct CardRow: View {
         }
     }
 }
+

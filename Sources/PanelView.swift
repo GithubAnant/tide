@@ -80,7 +80,7 @@ private struct TimerSection: View {
     var body: some View {
         HStack(spacing: 20) {
             ZStack {
-                TimerDial(progress: model.progress, tint: model.mode.tint, live: model.running)
+                TimerDial(session: model.session, tint: model.mode.tint)
                 VStack(spacing: 2) {
                     Text(model.remaining)
                         .font(.system(size: 25, weight: .semibold))
@@ -321,11 +321,17 @@ struct Dial: View {
 /// The big timer: a watch bezel of 60 ticks that light up as time passes,
 /// around a gradient arc with a glowing head.
 struct TimerDial: View {
-    let progress: Double
+    let session: Session
     let tint: Color
-    var live = false
 
     var body: some View {
+        // Drawn from the end time every frame while running, so the sweep is continuous.
+        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: session.clock.endsAt == nil)) { context in
+            face(progress: session.progress(now: context.date), live: session.clock.endsAt != nil)
+        }
+    }
+
+    private func face(progress: Double, live: Bool) -> some View {
         GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
             let inset: CGFloat = 14

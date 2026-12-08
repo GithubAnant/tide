@@ -49,6 +49,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var mode: Mode = .focus
     @Published private(set) var activity = Mode.focus.activities[0]
     @Published private(set) var now = Date()
+    /// Bumps each time a segment runs out, for the surface to celebrate.
+    @Published private(set) var completions = 0
     /// Where Tide lives. One surface, two homes.
     @Published var home = Home.edge {
         didSet { if !preview { storedHome = home } }
@@ -70,7 +72,10 @@ final class AppModel: ObservableObject {
         if preview {
             session = Session(plan: Mode.focus.plan)
             session.completedFocus = 1
-            session.start(now: now.addingTimeInterval(-8 * 60 - 14))
+            // `--ends-in N` lets a screenshot catch the end of a segment.
+            let args = ProcessInfo.processInfo.arguments
+            let endsIn = args.firstIndex(of: "--ends-in").flatMap { Double(args[safe: $0 + 1] ?? "") }
+            session.start(now: now.addingTimeInterval(endsIn.map { $0 - 1500 } ?? -8 * 60 - 14))
             schedule()
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -287,6 +292,7 @@ final class AppModel: ObservableObject {
               let finished = session.advance(now: date) else { return false }
         let finishedTitle = finished == .block ? mode.title : finished.title
         notify(ended: finishedTitle)
+        completions += 1
         updateIdlePlan()
 
         if autoStart, finished != .block, !preview {
@@ -327,4 +333,8 @@ final class AppModel: ObservableObject {
             )
         }
     }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

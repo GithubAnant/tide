@@ -33,7 +33,7 @@ final class Spotify: ObservableObject {
     private var refreshAgain = false
     private var artworkTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
-    private var fadeVolume: (original: Int, latest: Int, pid: pid_t)?
+    private var fadeVolume: (original: Int, latest: Int)?
 
     init() {
         let workspace = NSWorkspace.shared.notificationCenter
@@ -120,12 +120,16 @@ final class Spotify: ObservableObject {
         cancelFade()
         bridge.enqueue(command) { [weak self] result in
             self?.report(result)
-            self?.refresh()
+            // Spotify applies changes a beat later; reading back at once undoes the optimistic flip.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(700))
+                self?.refresh()
+            }
         }
     }
 
     func refresh() {
-        isRunning = SpotifyBridge.runningPID != nil
+        isRunning = SpotifyBridge.isRunning
         guard isRunning else {
             nowPlaying = NowPlaying()
             artworkTask?.cancel()
@@ -199,8 +203,7 @@ final class Spotify: ObservableObject {
     func fadeOutAndPause(seconds: TimeInterval) {
         cancelFade()
         fadeTask = Task { [weak self, bridge] in
-            guard let pid = SpotifyBridge.runningPID,
-                  case let .success(value) = await bridge.run(.script("return sound volume", pid: pid)),
+            guard case let .success(value) = await bridge.run(.script("return sound volume")),
                   let original = Int(value), !Task.isCancelled else { return }
             let steps = 20
             let deadline = Date().addingTimeInterval(seconds)
@@ -210,12 +213,12 @@ final class Spotify: ObservableObject {
                 try? await Task.sleep(for: .seconds(max(0, target.timeIntervalSinceNow)))
                 guard let self, !Task.isCancelled else { return }
                 let volume = (original * (steps - step)) / steps
-                self.fadeVolume = (original, volume, pid)
+                self.fadeVolume = (original, volume)
                 let result = await bridge.run(.script("""
                     if sound volume is not \(latest) then return "changed"
                     set sound volume to \(volume)
                     return "set"
-                    """, pid: pid))
+                    """))
                 guard !Task.isCancelled else { return }
                 guard case .success("set") = result else {
                     self.fadeVolume = nil
@@ -232,7 +235,7 @@ final class Spotify: ObservableObject {
             let result = await bridge.run(.script("""
                 pause
                 if sound volume is 0 then set sound volume to \(original)
-                """, pid: pid))
+                """))
             self.report(result)
             self.refresh()
         }
@@ -245,7 +248,7 @@ final class Spotify: ObservableObject {
         fadeVolume = nil
         bridge.enqueue(.script("""
             if sound volume is \(volume.latest) then set sound volume to \(volume.original)
-            """, pid: volume.pid))
+            """))
     }
 
     @discardableResult
@@ -262,18 +265,18 @@ final class Spotify: ObservableObject {
 
 private final class SpotifyBridge: @unchecked Sendable {
     enum Command {
-        case script(String, pid: pid_t? = nil)
+        case script(String)
         case playlist(String, activityID: String)
     }
 
     enum Failure: Error { case closed, denied, script }
 
     private let queue = DispatchQueue(label: "com.anant.tide.spotify")
-    private var lastPlaylist: (uri: String, activityID: String, pid: pid_t)?
+    private var lastPlaylist: (uri: String, activityID: String)?
 
-    static var runningPID: pid_t? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client")
-            .first(where: { !$0.isTerminated })?.processIdentifier
+    /// Main thread only: the running-app list goes stale when read off it.
+    @MainActor static var isRunning: Bool {
+        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.spotify.client" && !$0.isTerminated }
     }
 
     func run(_ command: Command) async -> Result<String, Failure> {
@@ -289,21 +292,19 @@ private final class SpotifyBridge: @unchecked Sendable {
         }
     }
 
+    /// The script itself checks Spotify is running, so this never launches it.
     private func execute(_ command: Command) -> Result<String, Failure> {
-        guard let pid = Self.runningPID else {
-            lastPlaylist = nil
-            return .failure(.closed)
-        }
         switch command {
-        case let .script(source, expectedPID):
-            guard expectedPID == nil || pid == expectedPID else { return .failure(.closed) }
-            return script(source)
+        case let .script(source):
+            let result = script(source)
+            if case .failure(.closed) = result { lastPlaylist = nil }
+            return result
         case let .playlist(uri, activityID):
-            if let lastPlaylist, lastPlaylist.pid == pid, lastPlaylist.uri == uri, lastPlaylist.activityID == activityID {
+            if let lastPlaylist, lastPlaylist.uri == uri, lastPlaylist.activityID == activityID {
                 return script("play")
             }
             let result = script("play track \"\(uri)\"")
-            if case .success = result { lastPlaylist = (uri, activityID, pid) }
+            if case .success = result { lastPlaylist = (uri, activityID) }
             return result
         }
     }

@@ -16,11 +16,11 @@ struct HoverButton: View {
             Image(systemName: symbol)
                 .font(font)
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(toggle == false ? Palette.secondary : .white)
+                .foregroundStyle(toggle == true ? Palette.green : toggle == false ? Palette.secondary : .white)
                 .frame(width: size, height: size)
                 .overlay(alignment: .bottom) {
                     if toggle == true {
-                        Circle().fill(.white).frame(width: 3, height: 3).offset(y: -1)
+                        Circle().fill(Palette.green).frame(width: 3, height: 3).offset(y: -1)
                     }
                 }
                 .background(Capsule().fill(.gray.opacity(hovering ? 0.2 : 0)))
@@ -69,39 +69,61 @@ struct Scrubber: View {
     }
 }
 
-/// Four bouncing bars while music plays; resting low when paused.
-struct Visualizer: View {
+/// Four bouncing bars while music plays, resting low when paused. Core
+/// Animation layers with staggered periods: the render server runs them, so
+/// a playing rail costs no main-thread work.
+struct Visualizer: NSViewRepresentable {
     let playing: Bool
     var color: Color = .white
 
-    var body: some View {
-        Group {
-            if playing {
-                TimelineView(.periodic(from: .now, by: 0.3)) { context in
-                    bars(seed: Int(context.date.timeIntervalSinceReferenceDate / 0.3))
-                }
-            } else {
-                bars(seed: nil)
-            }
-        }
-        .frame(width: 16, height: 14)
+    func makeNSView(context: Context) -> BarsView { BarsView() }
+
+    func updateNSView(_ view: BarsView, context: Context) {
+        view.update(playing: playing, color: NSColor(color).cgColor)
     }
 
-    private func bars(seed: Int?) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<4, id: \.self) { index in
-                Capsule()
-                    .fill(color)
-                    .frame(width: 2.5, height: 14 * (seed.map { Self.level($0, index) } ?? 0.3))
-            }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: BarsView, context: Context) -> CGSize? {
+        CGSize(width: 16, height: 14)
+    }
+}
+
+final class BarsView: NSView {
+    private let bars: [CALayer] = (0..<4).map { _ in CALayer() }
+    private var playing: Bool?
+    private static let periods: [CFTimeInterval] = [0.43, 0.61, 0.37, 0.53]
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for (index, bar) in bars.enumerated() {
+            bar.frame = CGRect(x: CGFloat(index) * 4.5, y: 0, width: 2.5, height: 14)
+            bar.cornerRadius = 1.25
+            bar.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            bar.position = CGPoint(x: CGFloat(index) * 4.5 + 1.25, y: 7)
+            bar.transform = CATransform3DMakeScale(1, 0.3, 1)
+            layer?.addSublayer(bar)
         }
-        .animation(.easeInOut(duration: 0.3), value: seed)
     }
 
-    private static func level(_ seed: Int, _ index: Int) -> CGFloat {
-        var x = UInt64(truncatingIfNeeded: seed &* 31 &+ index &* 7919)
-        x ^= x >> 33; x &*= 0xff51afd7ed558ccd; x ^= x >> 33
-        return 0.35 + CGFloat(x % 650) / 1000
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(playing: Bool, color: CGColor) {
+        bars.forEach { $0.backgroundColor = color }
+        guard playing != self.playing else { return }
+        self.playing = playing
+        for (index, bar) in bars.enumerated() {
+            bar.removeAllAnimations()
+            guard playing else { continue }
+            let bounce = CABasicAnimation(keyPath: "transform.scale.y")
+            bounce.fromValue = 0.3
+            bounce.toValue = 1.0
+            bounce.duration = Self.periods[index]
+            bounce.autoreverses = true
+            bounce.repeatCount = .infinity
+            bounce.timeOffset = Double(index) * 0.17
+            bounce.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(bounce, forKey: "bounce")
+        }
     }
 }
 

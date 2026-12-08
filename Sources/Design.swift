@@ -4,6 +4,8 @@ import SwiftUI
 enum Palette {
     static let secondary = Color(white: 0.5)            // #808080
     static let track = Color.white.opacity(0.188)
+    /// Spotify's green: toggles that are on, and a finished session.
+    static let green = Color(hex: 0x1ED760)
 }
 
 /// Springs, from codenotch's fold and boring.notch's open/close.
