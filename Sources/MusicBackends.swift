@@ -26,8 +26,8 @@ final class ScriptMusicBackend: @unchecked Sendable {
                 set repeatState to \(spotify ? "repeating" : "song repeat is not off")
                 set AppleScript's text item delimiters to (ASCII character 30)
                 try
-                    set song to current track
-                    return {playback, name of song, artist of song, \(spotify ? "artwork url" : "persistent ID") of song, player position, duration of song, shuffleState, repeatState, volumeLevel} as text
+                    set currentSong to current track
+                    return {playback, name of currentSong, artist of currentSong, \(spotify ? "artwork url" : "persistent ID") of currentSong, player position, duration of currentSong, shuffleState, repeatState, volumeLevel} as text
                 on error
                     return {playback, "", "", "", 0, 0, shuffleState, repeatState, volumeLevel} as text
                 end try
