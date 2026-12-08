@@ -41,7 +41,8 @@ final class AppModel: ObservableObject {
     }
 
     @AppStorage("autoStart") private var storedAutoStart = false
-    @AppStorage("musicFollowsTimer") private var storedMusicFollowsTimer = true
+    // Off by default: the timer never touches your music unless you opt in.
+    @AppStorage("musicFollowsTimer") private var storedMusicFollowsTimer = false
     @AppStorage("home") private var storedHome = Home.edge
     @AppStorage("longEvery") private var storedLongEvery = 4
 
