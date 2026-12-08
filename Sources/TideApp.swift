@@ -23,6 +23,22 @@ struct TideApp: App {
             .accessibilityLabel(model.idle ? "Tide" : "Tide, \(model.remaining) remaining")
         }
         .menuBarExtraStyle(.window)
+
+        // In the notch or on the edge, a small icon still gives quick access to settings.
+        MenuBarExtra(isInserted: .constant(model.home != .menuBar)) {
+            Button("Settings…", action: model.openSettings)
+            ForEach(model.home.others, id: \.self) { home in
+                Button(home.moveTitle) { model.home = home }
+            }
+            Divider()
+            Button("Check for Updates…", action: model.checkForUpdates)
+            Button("Show Welcome Tour", action: model.showWelcome)
+            Divider()
+            Button("Quit Tide") { NSApp.terminate(nil) }
+        } label: {
+            Image(nsImage: MenuMark.image)
+        }
+        .menuBarExtraStyle(.menu)
     }
 }
 
