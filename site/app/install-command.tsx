@@ -33,7 +33,7 @@ export function InstallCommand() {
           </svg>
         </button>
       </div>
-      <span className="copy-status" role="status">
+      <span className={message === "failed" ? "copy-status" : "copy-status vh"} role="status">
         {message === "failed" ? "Select and copy the command manually." : message === "copied" ? "Command copied." : ""}
       </span>
     </>
