@@ -13,5 +13,5 @@ export function Version() {
       .catch(() => setVersion(null));
   }, []);
 
-  return <span className="version">{version ?? " "}</span>;
+  return <span className="version">{version ? `latest ${version}` : ""}</span>;
 }
