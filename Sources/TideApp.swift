@@ -1,0 +1,73 @@
+import AppKit
+import SwiftUI
+
+@main
+struct TideApp: App {
+    @NSApplicationDelegateAdaptor(TideDelegate.self) private var delegate
+    @ObservedObject private var model = TideDelegate.sharedModel
+
+    var body: some Scene {
+        MenuBarExtra(isInserted: Binding(get: { model.home == .menuBar },
+                                         set: { if !$0 { model.home = .edge } })) {
+            PanelView(model: model, spotify: model.spotify)
+                .padding(20)
+                .background(.black)
+        } label: {
+            HStack(spacing: 4) {
+                Image(nsImage: MenuMark.image)
+                if !model.idle {
+                    Text(model.remaining).monospacedDigit()
+                }
+            }
+            .accessibilityLabel(model.idle ? "Tide" : "Tide, \(model.remaining) remaining")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// The mark as a template image, so the menu bar tints it.
+@MainActor
+enum MenuMark {
+    static let image: NSImage = {
+        let renderer = ImageRenderer(content: TideMark(level: 0.46, ring: .black, water: AnyShapeStyle(Color.black))
+            .frame(width: 16, height: 16))
+        renderer.scale = 2
+        let image = renderer.nsImage ?? NSImage(systemSymbolName: "timer", accessibilityDescription: nil)!
+        image.size = NSSize(width: 16, height: 16)
+        image.isTemplate = true
+        return image
+    }()
+}
+
+@MainActor
+final class TideDelegate: NSObject, NSApplicationDelegate {
+    private static let arguments = ProcessInfo.processInfo.arguments
+    /// `--shot-open` / `--shot-rail`: freeze the edge in one state with sample data, for screenshots.
+    private static let frozen: EdgeState? = arguments.contains("--shot-open") ? .open
+        : arguments.contains("--shot-rail") ? .rail : nil
+
+    static let sharedModel = AppModel(preview: frozen != nil)
+
+    var model: AppModel { Self.sharedModel }
+    private var settingsWindow: NSWindow?
+    private var edge: EdgeController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        model.openSettings = { [weak self] in self?.showSettings() }
+        edge = EdgeController(model: model, frozen: Self.frozen)
+    }
+
+    func showSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                                  backing: .buffered, defer: false)
+            window.title = "Tide Settings"
+            window.isReleasedWhenClosed = false
+            window.contentViewController = NSHostingController(rootView: SettingsView(model: model))
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+}

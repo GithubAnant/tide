@@ -7,6 +7,9 @@ struct NowPlaying {
     var artworkURL: URL?
     var artwork: NSImage?
     var isPlaying = false
+    var shuffling = false
+    var repeating = false
+    var volume = 50
     var position: TimeInterval = 0
     var duration: TimeInterval = 0
     var sampledAt = Date()
@@ -104,6 +107,23 @@ final class Spotify: ObservableObject {
     func next() { command(.script("next track")) }
     func previous() { command(.script("previous track")) }
     func pause() { command(.script("pause")) }
+    func seek(to seconds: TimeInterval) {
+        nowPlaying.position = max(0, min(nowPlaying.duration, seconds))
+        nowPlaying.sampledAt = Date()
+        command(.script("set player position to \(Int(nowPlaying.position))"))
+    }
+    func setVolume(_ value: Int) {
+        nowPlaying.volume = max(0, min(100, value))
+        command(.script("set sound volume to \(nowPlaying.volume)"))
+    }
+    func toggleShuffle() {
+        nowPlaying.shuffling.toggle()
+        command(.script("set shuffling to not shuffling"))
+    }
+    func toggleRepeat() {
+        nowPlaying.repeating.toggle()
+        command(.script("set repeating to not repeating"))
+    }
 
     private func command(_ command: SpotifyBridge.Command) {
         guard !preview else { return }
@@ -132,8 +152,16 @@ final class Spotify: ObservableObject {
                 set playback to player state as text
                 try
                     set song to current track
+                    set trackName to name of song
+                    set trackArtist to artist of song
+                    set artURL to artwork url of song
+                    set trackPosition to player position
+                    set trackDuration to duration of song
+                    set shuffleState to shuffling
+                    set repeatState to repeating
+                    set volumeLevel to sound volume
                     set AppleScript's text item delimiters to (ASCII character 30)
-                    return {playback, name of song, artist of song, artwork url of song, player position, duration of song} as text
+                    return {playback, trackName, trackArtist, artURL, trackPosition, trackDuration, shuffleState, repeatState, volumeLevel} as text
                 on error
                     return playback
                 end try
@@ -154,12 +182,15 @@ final class Spotify: ObservableObject {
         let fields = output.components(separatedBy: "\u{001E}")
         var state = NowPlaying(isPlaying: fields.first == "playing")
         let previousURL = nowPlaying.artworkURL
-        if fields.count == 6 {
+        if fields.count == 9 {
             state.title = fields[1]
             state.artist = fields[2]
             state.artworkURL = URL(string: fields[3]).flatMap { $0.scheme == "https" ? $0 : nil }
             state.position = Double(fields[4]) ?? 0
             state.duration = (Double(fields[5]) ?? 0) / 1000
+            state.shuffling = fields[6] == "true"
+            state.repeating = fields[7] == "true"
+            state.volume = Int(fields[8]) ?? 50
             if previousURL == state.artworkURL { state.artwork = nowPlaying.artwork }
         }
         nowPlaying = state

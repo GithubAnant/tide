@@ -49,6 +49,11 @@ enum Clock: Equatable {
         }
     }
 
+    var isIdle: Bool {
+        if case .idle = self { return true }
+        return false
+    }
+
     var endsAt: Date? {
         if case let .running(_, endsAt, _) = self { return endsAt }
         return nil

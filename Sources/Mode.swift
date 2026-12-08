@@ -7,19 +7,19 @@ enum Mode: String, CaseIterable, Codable {
 
     var symbol: String {
         switch self {
-        case .focus: "scope"
-        case .relax: "wind"
-        case .sleep: "moon.stars.fill"
-        case .meditate: "leaf.fill"
+        case .focus: "brain.head.profile"
+        case .relax: "cup.and.saucer.fill"
+        case .sleep: "moon.zzz.fill"
+        case .meditate: "figure.mind.and.body"
         }
     }
 
     var tint: Color {
         switch self {
-        case .focus: Color(red: 0.37, green: 0.94, blue: 0.67)
-        case .relax: Color(red: 0.42, green: 0.84, blue: 1)
-        case .sleep: Color(red: 0.72, green: 0.65, blue: 1)
-        case .meditate: Color(red: 1, green: 0.78, blue: 0.43)
+        case .focus: Color(hex: 0xFF5A1F)
+        case .relax: Color(hex: 0x3DB5FF)
+        case .sleep: Color(hex: 0x9B7BFF)
+        case .meditate: Color(hex: 0xF2E600)
         }
     }
 

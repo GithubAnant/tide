@@ -1,0 +1,374 @@
+import SwiftUI
+
+/// The open Tide surface: timer on top, music under it. Shown inside the edge
+/// body or the menu bar window — the same view in both homes.
+struct PanelView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var spotify: Spotify
+
+    static let width: CGFloat = 336
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header
+            TimerSection(model: model)
+            MusicSection(model: model, spotify: spotify)
+        }
+        .frame(width: Self.width)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            ModeTabs(model: model)
+            Spacer()
+            Menu {
+                Button("Settings…", action: model.openSettings)
+                Button(model.home.moveTitle) { model.home = model.home.other }
+                Divider()
+                Button("Quit Tide") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Palette.secondary)
+                    .frame(width: 30, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+    }
+}
+
+private struct ModeTabs: View {
+    @ObservedObject var model: AppModel
+    @Namespace private var capsule
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Mode.allCases, id: \.self) { mode in
+                let selected = model.mode == mode
+                Button {
+                    withAnimation(.smooth) { model.select(mode) }
+                } label: {
+                    Image(systemName: mode.symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(selected ? .white : Palette.secondary)
+                        .frame(width: 40, height: 28)
+                        .background {
+                            if selected {
+                                Capsule().fill(.white.opacity(0.14))
+                                    .matchedGeometryEffect(id: "capsule", in: capsule)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(mode.title)
+            }
+        }
+        .clipShape(Capsule())
+    }
+}
+
+private struct TimerSection: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ZStack {
+                TimerDial(progress: model.progress, tint: model.mode.tint, live: model.running)
+                VStack(spacing: 2) {
+                    Text(model.remaining)
+                        .font(.system(size: 30, weight: .semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                    Text(model.segmentTitle)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.secondary)
+                }
+            }
+            .frame(width: 128, height: 128)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Menu {
+                    ForEach(model.mode.activities) { activity in
+                        Button(activity.title) { model.select(activity) }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(model.activity.title)
+                            .font(.system(size: 16, weight: .semibold))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Palette.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+
+                Text(caption)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.secondary)
+                    .padding(.top, 3)
+
+                if model.cycleLength > 0 {
+                    HStack(spacing: 4) {
+                        ForEach(0..<model.cycleLength, id: \.self) { index in
+                            Capsule()
+                                .fill(index < model.cycleCompleted ? model.mode.tint : Palette.track)
+                                .frame(width: 16, height: 4)
+                        }
+                    }
+                    .padding(.top, 10)
+                    .animation(Motion.reading, value: model.cycleCompleted)
+                }
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 8) {
+                    HoverButton(symbol: "arrow.counterclockwise", size: 34, action: model.reset)
+                        .help("Reset")
+                    Button(action: model.toggleTimer) {
+                        Image(systemName: model.running ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .contentTransition(.symbolEffect(.replace))
+                            .foregroundStyle(.black)
+                            .frame(width: 46, height: 46)
+                            .background(Circle().fill(.white))
+                    }
+                    .buttonStyle(PressScale())
+                    .help(model.actionTitle)
+                    HoverButton(symbol: "forward.end.fill", size: 34, action: model.skip)
+                        .help("Skip")
+                }
+            }
+            .frame(height: 128)
+        }
+    }
+
+    private var caption: String {
+        switch model.session.clock {
+        case let .running(_, endsAt, _): "Ends " + endsAt.formatted(date: .omitted, time: .shortened)
+        case .paused: "Paused"
+        case let .idle(next): "\(Int(model.session.plan.duration(for: next) / 60)) min \(model.segmentTitle.lowercased())"
+        }
+    }
+}
+
+private struct MusicSection: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var spotify: Spotify
+    @State private var tint: Color = .white
+
+    var body: some View {
+        let track = spotify.nowPlaying
+        VStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 14) {
+                Artwork(image: track.artwork, playing: track.isPlaying, size: 76)
+                VStack(alignment: .leading, spacing: 4) {
+                    if spotify.isRunning {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(track.title.isEmpty ? "Nothing playing" : track.title)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .lineLimit(1)
+                                Text(track.artist.isEmpty ? "Spotify" : track.artist)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(tint)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Visualizer(playing: track.isPlaying, color: tint)
+                                .padding(.top, 3)
+                        }
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let elapsed = track.elapsed(at: context.date)
+                            VStack(spacing: 2) {
+                                Scrubber(value: track.duration > 0 ? elapsed / track.duration : 0) {
+                                    spotify.seek(to: $0 * track.duration)
+                                }
+                                HStack {
+                                    Text(minutes(elapsed))
+                                    Spacer()
+                                    Text(minutes(track.duration))
+                                }
+                                .font(.system(size: 10, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.secondary)
+                            }
+                        }
+                        .padding(.top, 2)
+                    } else {
+                        Text("Spotify isn’t open")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Each activity plays its own playlist.")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.secondary)
+                        Button("Open Spotify", action: spotify.open)
+                            .buttonStyle(CapsuleButton())
+                            .padding(.top, 4)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            if spotify.isRunning {
+                controls(track)
+            }
+            if let error = spotify.error {
+                Text(error)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onChange(of: track.artworkURL, initial: true) {
+            tint = track.artwork?.averageColor ?? .white
+        }
+        .onChange(of: track.artwork == nil) {
+            tint = track.artwork?.averageColor ?? .white
+        }
+    }
+
+    private func controls(_ track: NowPlaying) -> some View {
+        HStack(spacing: 0) {
+            HoverButton(symbol: "music.note.list", action: model.playMix)
+                .help("Play the \(model.activity.title) playlist")
+                .padding(.leading, -7)
+            Spacer()
+            HoverButton(symbol: "shuffle", toggle: track.shuffling, action: spotify.toggleShuffle)
+            HoverButton(symbol: "backward.fill", size: 34, action: spotify.previous)
+            HoverButton(symbol: track.isPlaying ? "pause.fill" : "play.fill", size: 40,
+                        font: .system(size: 22, weight: .semibold), action: spotify.playPause)
+            HoverButton(symbol: "forward.fill", size: 34, action: spotify.next)
+            HoverButton(symbol: "repeat", toggle: track.repeating, action: spotify.toggleRepeat)
+            Spacer()
+            VolumeButton(spotify: spotify)
+                .padding(.trailing, -7)
+        }
+    }
+
+    private func minutes(_ seconds: TimeInterval) -> String {
+        let total = Int(max(0, seconds))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct VolumeButton: View {
+    @ObservedObject var spotify: Spotify
+    @State private var open = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if open {
+                Scrubber(value: Double(spotify.nowPlaying.volume) / 100) { spotify.setVolume(Int($0 * 100)) }
+                    .frame(width: 56)
+                    .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
+            }
+            HoverButton(symbol: symbol) { withAnimation(.easeInOut(duration: 0.15)) { open.toggle() } }
+        }
+    }
+
+    private var symbol: String {
+        switch spotify.nowPlaying.volume {
+        case 0: "speaker.slash.fill"
+        case ..<34: "speaker.1.fill"
+        case ..<67: "speaker.2.fill"
+        default: "speaker.3.fill"
+        }
+    }
+}
+
+struct CapsuleButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 12)
+            .frame(height: 26)
+            .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.22 : 0.14)))
+    }
+}
+
+/// codenotch's ring: a wide translucent track with a thin round-capped arc
+/// centred in it, sweeping clockwise from 12 o'clock.
+struct Dial: View {
+    let progress: Double
+    let tint: Color
+    var track: CGFloat = 5.83
+    var arc: CGFloat = 3.01
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Palette.track, lineWidth: track)
+            Circle()
+                .inset(by: track / 2)
+                .trim(from: 0, to: progress.clamped)
+                .stroke(tint, style: StrokeStyle(lineWidth: arc, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(Motion.reading, value: progress)
+        }
+    }
+}
+
+/// The big timer: a watch bezel of 60 ticks that light up as time passes,
+/// around a gradient arc with a glowing head.
+struct TimerDial: View {
+    let progress: Double
+    let tint: Color
+    var live = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = min(proxy.size.width, proxy.size.height)
+            let inset: CGFloat = 15
+            let arc: CGFloat = 6
+            let value = progress.clamped
+            ZStack {
+                Canvas { context, canvas in
+                    let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+                    let outer = size / 2
+                    for tick in 0..<60 {
+                        let major = tick % 5 == 0
+                        let angle = Double(tick) / 60 * 2 * .pi - .pi / 2
+                        let length: CGFloat = major ? 6 : 3.5
+                        let direction = CGPoint(x: cos(angle), y: sin(angle))
+                        var line = Path()
+                        line.move(to: CGPoint(x: center.x + direction.x * outer, y: center.y + direction.y * outer))
+                        line.addLine(to: CGPoint(x: center.x + direction.x * (outer - length),
+                                                 y: center.y + direction.y * (outer - length)))
+                        let lit = Double(tick) / 60 < value && value > 0
+                        context.stroke(line, with: .color(lit ? tint : .white.opacity(major ? 0.28 : 0.14)),
+                                       style: StrokeStyle(lineWidth: major ? 1.6 : 1.1, lineCap: .round))
+                    }
+                }
+                Circle()
+                    .inset(by: inset)
+                    .stroke(.white.opacity(0.08), lineWidth: arc)
+                Circle()
+                    .inset(by: inset)
+                    .trim(from: 0, to: value)
+                    .stroke(AngularGradient(colors: [tint.opacity(0.15), tint], center: .center,
+                                            startAngle: .degrees(0), endAngle: .degrees(360 * max(value, 0.001))),
+                            style: StrokeStyle(lineWidth: arc, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .shadow(color: tint.opacity(live ? 0.55 : 0.25), radius: 6)
+                Circle()
+                    .fill(.white)
+                    .frame(width: arc + 4, height: arc + 4)
+                    .shadow(color: tint, radius: live ? 6 : 2)
+                    .offset(y: -(size / 2 - inset))
+                    .rotationEffect(.degrees(360 * value))
+                    .opacity(value > 0 ? 1 : 0)
+            }
+            .frame(width: size, height: size)
+            .animation(Motion.reading, value: value)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}

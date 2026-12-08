@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import UserNotifications
 
+enum Home: String {
+    case edge, menuBar
+    var other: Home { self == .edge ? .menuBar : .edge }
+    var moveTitle: String { self == .edge ? "Move to Menu Bar" : "Move to Screen Edge" }
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     enum Duration: String, CaseIterable, Identifiable {
@@ -36,16 +42,18 @@ final class AppModel: ObservableObject {
 
     @AppStorage("autoStart") private var storedAutoStart = false
     @AppStorage("musicFollowsTimer") private var storedMusicFollowsTimer = true
-    @AppStorage("sidePanelEnabled") private var storedSidePanel = true
+    @AppStorage("home") private var storedHome = Home.edge
     @AppStorage("longEvery") private var storedLongEvery = 4
 
     @Published private(set) var session = Session(plan: Mode.focus.plan)
     @Published private(set) var mode: Mode = .focus
     @Published private(set) var activity = Mode.focus.activities[0]
     @Published private(set) var now = Date()
-    @Published var sidePanelEnabled = true {
-        didSet { if !preview { storedSidePanel = sidePanelEnabled } }
+    /// Where Tide lives. One surface, two homes.
+    @Published var home = Home.edge {
+        didSet { if !preview { storedHome = home } }
     }
+    var openSettings: () -> Void = {}
 
     let spotify: Spotify
     private let preview: Bool
@@ -56,8 +64,8 @@ final class AppModel: ObservableObject {
 
     init(preview: Bool) {
         self.preview = preview
-        spotify = Spotify(preview: preview)
-        sidePanelEnabled = storedSidePanel
+        spotify = Spotify(preview: false)
+        home = storedHome
         session = Session(plan: plan(for: .focus))
         if preview {
             session = Session(plan: Mode.focus.plan)
@@ -128,10 +136,7 @@ final class AppModel: ObservableObject {
     var progress: Double { session.progress(now: now) }
     var running: Bool { session.clock.endsAt != nil }
 
-    var idle: Bool {
-        if case .idle = session.clock { return true }
-        return false
-    }
+    var idle: Bool { session.clock.isIdle }
 
     var actionTitle: String {
         switch session.clock {
@@ -230,6 +235,12 @@ final class AppModel: ObservableObject {
         } else {
             session.plan = plan(for: mode, keepingCycle: cycleLength > 0 && session.completedFocus > 0)
         }
+    }
+
+    /// Plays the current activity's playlist now, timer or not.
+    func playMix() {
+        let value = override(for: activity)
+        spotify.play(value.isEmpty ? activity.defaultPlaylist : value, activityID: activity.id)
     }
 
     private func startMusicForCurrentSegment() {

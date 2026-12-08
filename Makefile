@@ -2,11 +2,13 @@
 
 build:
 	xcodegen generate
-	xcodebuild -project Tide.xcodeproj -scheme Tide -configuration Release -derivedDataPath build build
+	@identity="$$(security find-identity -v -p codesigning | awk '/Apple Development:.*\(N6B77Y36J5\)/ { print $$2; exit }')"; \
+	[ -n "$$identity" ] || { echo "Apple Development identity (N6B77Y36J5) is required."; exit 1; }; \
+	xcodebuild -project Tide.xcodeproj -scheme Tide -configuration Release -derivedDataPath build CODE_SIGN_IDENTITY="$$identity" build
 
 run:
-	@-pkill -x Tide
-	open build/Build/Products/Release/Tide.app
+	@pkill -x Tide || true
+	open -n build/Build/Products/Release/Tide.app
 
 check:
 	mkdir -p build
