@@ -78,7 +78,7 @@ export default function Home() {
   return (
     <>
       <a className="skip" href="#main">
-        skip to the page
+        skip to content
       </a>
       <header className="bar">
         <a className="brand" href="/">
@@ -116,7 +116,7 @@ export default function Home() {
             <b>menu bar</b>
           </p>
           <h1>
-            meet <img className="h1-icon" src="/icon.png" alt="" width={96} height={96} /> tide
+            focus with <img className="h1-icon" src="/icon.png" alt="" width={96} height={96} /> tide
           </h1>
           <p className="lede">
             a pomodoro focus timer for your Mac that plays your music from <span className="nw"><span className="m"><Logo app="spotify" />Spotify</span>,</span>{" "}
@@ -144,7 +144,7 @@ export default function Home() {
               src="/hero.webp"
               width={2400}
               height={1500}
-              alt="A Mac desktop with an ocean wallpaper. Tide's panel hangs from the notch, showing a Focus timer at 16:46 and the playing track."
+              alt="A Mac desktop with a mountain wallpaper at dusk. Tide's panel hangs from the notch, showing a Focus timer at 16:46 and the playing track."
             />
             <figcaption className="stage-tag">focus mode, in the notch</figcaption>
           </figure>
@@ -200,10 +200,10 @@ export default function Home() {
 
         <section className="free" aria-labelledby="free-heading" data-reveal>
           <h2 id="free-heading" className="free-over">
-            for everyone, tide is <span className="mega-free">free</span>
+            no subscription, no trial. tide is <span className="mega-free">free</span>
           </h2>
           <ul>
-            <li>$0, forever</li>
+            <li>every mode included</li>
             <li>open source on GitHub</li>
             <li>macOS 15 or later</li>
           </ul>
@@ -211,7 +211,7 @@ export default function Home() {
 
         <section className="wrap how" id="install" aria-labelledby="install-heading">
           <div className="head" data-reveal>
-            <h2 id="install-heading">from download to focus in about two minutes.</h2>
+            <h2 id="install-heading">three steps, then you&rsquo;re focusing.</h2>
           </div>
           <ol className="steps">
             <li className="step s1" data-reveal style={delay(0)}>
@@ -247,9 +247,9 @@ export default function Home() {
 
         <section className="wrap faq" id="faq" aria-labelledby="faq-heading">
           <div className="faq-side" data-reveal>
-            <h2 id="faq-heading">questions.</h2>
+            <h2 id="faq-heading">good to know.</h2>
             <p>
-              stuck on something else? <a href={`${REPO}/issues`}>open an issue on GitHub</a>.
+              something not covered here? <a href={`${REPO}/issues`}>open an issue on GitHub</a>.
             </p>
             <img className="faq-icon" src="/icon.png" alt="" width={112} height={112} loading="lazy" />
           </div>
@@ -270,7 +270,7 @@ export default function Home() {
           <img className="end-art" src="/moonrise.webp" alt="" width={1586} height={992} loading="lazy" />
           <div className="end-text" data-reveal>
             <h2 id="end-heading" className="mega">start your first session.</h2>
-            <p>it could be running in two minutes. free, on your own Mac.</p>
+            <p>download, drag, run one command. your next session starts in the notch.</p>
             <p className="actions">
               <a className="btn primary" href={DMG}>
                 <DownloadIcon />
