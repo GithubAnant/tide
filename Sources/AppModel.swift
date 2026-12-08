@@ -56,7 +56,7 @@ final class AppModel: ObservableObject {
     @AppStorage("autoStart") private var storedAutoStart = false
     // Off by default: the timer never touches your music unless you opt in.
     @AppStorage("musicFollowsTimer") private var storedMusicFollowsTimer = false
-    @AppStorage("home") private var storedHome = Home.edge
+    @AppStorage("home") private var storedHome = Home.notch
     @AppStorage("longEvery") private var storedLongEvery = 4
 
     @Published private(set) var session = Session(plan: Mode.focus.plan)
@@ -66,7 +66,7 @@ final class AppModel: ObservableObject {
     /// Bumps each time a segment runs out, for the surface to celebrate.
     @Published private(set) var completions = 0
     /// Where Tide lives. One surface, two homes.
-    @Published var home = Home.edge {
+    @Published var home = Home.notch {
         didSet { if !preview { storedHome = home } }
     }
     var openSettings: () -> Void = {}
