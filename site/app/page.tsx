@@ -116,7 +116,7 @@ export default function Home() {
             <b>menu bar</b>
           </p>
           <h1>
-            focus with <img className="h1-icon" src="/icon.png" alt="" width={96} height={96} /> tide
+            meet <img className="h1-icon" src="/icon.png" alt="" width={96} height={96} /> tide
           </h1>
           <p className="lede">
             a pomodoro focus timer for your Mac that plays your music from <span className="nw"><span className="m"><Logo app="spotify" />Spotify</span>,</span>{" "}
@@ -144,7 +144,7 @@ export default function Home() {
               src="/hero.webp"
               width={2400}
               height={1500}
-              alt="A Mac desktop with a mountain wallpaper at dusk. Tide's panel hangs from the notch, showing a Focus timer at 16:46 and the playing track."
+              alt="A Mac desktop with a flowing teal and orange wallpaper. Tide's panel hangs from the notch, showing a Focus timer at 16:46 and the playing track."
             />
             <figcaption className="stage-tag">focus mode, in the notch</figcaption>
           </figure>
@@ -239,10 +239,13 @@ export default function Home() {
               </p>
             </li>
           </ol>
-          <p className="blocked" data-reveal>
-            <b>still blocked?</b> open System Settings → Privacy &amp; Security, scroll down, click Open Anyway next to the
-            message about tide, then open tide again.
-          </p>
+          <div className="blocked">
+            <button type="button" aria-describedby="blocked-fix">still blocked?</button>
+            <p id="blocked-fix">
+              open System Settings → Privacy &amp; Security, scroll down, click Open Anyway next to the message about tide,
+              then open tide again.
+            </p>
+          </div>
         </section>
 
         <section className="wrap faq" id="faq" aria-labelledby="faq-heading">

@@ -191,8 +191,16 @@ h3 { font-size: 22px; line-height: 1.2; font-weight: 550; letter-spacing: -0.03e
 .command button:hover { background: #2a2a2f; }
 .command button:active { scale: 0.95; }
 .copy-status { display: block; min-height: 1.4em; margin-top: 6px; font: 500 12.5px/1.4 var(--mono); color: var(--ink-3); }
-.blocked { margin: 24px 0 0; padding: 18px 22px; border-radius: var(--r-l); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 16px; line-height: 1.55; }
-.blocked b { color: var(--ink); font-weight: 550; margin-right: 4px; }
+/* "still blocked?" is one quiet line; the fix slides open on hover or focus, and is always shown on touch screens */
+.blocked { display: grid; grid-template-rows: auto 0fr; justify-items: start; margin-top: 22px; transition: grid-template-rows 0.45s var(--spring-soft); }
+.blocked button { padding: 6px 0; border: 0; background: none; color: var(--ink); font: 550 16px/1.4 var(--sans); cursor: help; text-decoration: underline dotted #55555c; text-underline-offset: 4px; }
+.blocked p { min-height: 0; overflow: hidden; margin: 0; max-width: 44em; color: var(--text); font-size: 15.5px; line-height: 1.55; opacity: 0; transition: opacity 0.3s ease; }
+.blocked:hover, .blocked:focus-within { grid-template-rows: auto 1fr; }
+.blocked:hover p, .blocked:focus-within p { opacity: 1; }
+@media (hover: none) {
+  .blocked { grid-template-rows: auto 1fr; }
+  .blocked p { opacity: 1; }
+}
 
 /* ---------- faq ---------- */
 .faq { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
