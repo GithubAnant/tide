@@ -41,6 +41,11 @@ struct SettingsView: View {
                 Picker("Tide lives on", selection: $model.home) {
                     ForEach(Home.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
+                if model.home == .notch {
+                    Picker("Notch shows on", selection: $model.notchScreens) {
+                        ForEach(NotchScreens.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                }
             }
             Section("Spotify playlists") {
                 Picker("Activity", selection: $playlistActivity) {

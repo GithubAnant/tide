@@ -59,6 +59,7 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     private var onboardingWindow: NSWindow?
     private var edge: EdgeController?
     private var notch: NotchController?
+    private var notches: NotchHost?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openSettings = { [weak self] in self?.showSettings() }
@@ -82,7 +83,7 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             notch = NotchController(model: model, frozen: frozenNotch, page: Self.notchShot == "music" ? .music : .timer)
         } else {
             edge = EdgeController(model: model, frozen: Self.frozen)
-            notch = NotchController(model: model)
+            notches = NotchHost(model: model)
         }
     }
 

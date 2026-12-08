@@ -2,6 +2,18 @@ import AppKit
 import SwiftUI
 import UserNotifications
 
+/// Which displays the notch home appears on.
+enum NotchScreens: String, CaseIterable {
+    case all, pointer, builtIn
+    var title: String {
+        switch self {
+        case .all: "All displays"
+        case .pointer: "Display with the pointer"
+        case .builtIn: "Built-in display only"
+        }
+    }
+}
+
 enum Home: String, CaseIterable {
     case edge, notch, menuBar
     var others: [Home] { Self.allCases.filter { $0 != self } }
@@ -58,6 +70,7 @@ final class AppModel: ObservableObject {
     @AppStorage("musicFollowsTimer") private var storedMusicFollowsTimer = false
     @AppStorage("home") private var storedHome = Home.notch
     @AppStorage("longEvery") private var storedLongEvery = 4
+    @AppStorage("notchScreens") private var storedNotchScreens = NotchScreens.all
 
     @Published private(set) var session = Session(plan: Mode.focus.plan)
     /// The mode of the session on the clock.
@@ -72,6 +85,9 @@ final class AppModel: ObservableObject {
     /// Where Tide lives. One surface, two homes.
     @Published var home = Home.notch {
         didSet { if !preview { storedHome = home } }
+    }
+    @Published var notchScreens = NotchScreens.all {
+        didSet { if !preview { storedNotchScreens = notchScreens } }
     }
     var openSettings: () -> Void = {}
     var showWelcome: () -> Void = {}
@@ -88,6 +104,7 @@ final class AppModel: ObservableObject {
         self.preview = preview
         spotify = Spotify()
         home = storedHome
+        notchScreens = storedNotchScreens
         session = Session(plan: plan(for: .focus))
         if preview {
             session = Session(plan: Mode.focus.plan)

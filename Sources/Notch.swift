@@ -50,9 +50,16 @@ final class NotchController {
     private var expanded = false
     private let tracker = HoverTracker()
 
-    /// `frozen` pins the surface open or closed for screenshots.
-    init(model: AppModel, frozen: Bool? = nil, page: NotchPresentation.Page = .timer) {
+    /// The display this notch hangs from; asked again on every placement.
+    private let screenFor: () -> NSScreen?
+    private var placedOn: NSScreen?
+
+    /// `frozen` pins the surface open or closed for screenshots. `screen`
+    /// picks the display; it defaults to the one with a hardware notch.
+    init(model: AppModel, frozen: Bool? = nil, page: NotchPresentation.Page = .timer,
+         screen: @escaping () -> NSScreen? = NotchController.notchedScreen) {
         self.model = model
+        self.screenFor = screen
         self.frozen = frozen != nil
         presentation.page = page
         let host = EdgeHostingView(rootView: NotchView(model: model, spotify: model.spotify, notch: presentation))
@@ -106,12 +113,29 @@ final class NotchController {
         }
     }
 
-    private var screen: NSScreen? {
+    static func notchedScreen() -> NSScreen? {
         NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
     }
 
+    static func pointerScreen() -> NSScreen? {
+        NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+    }
+
+    /// Hop to another display if the provider now names one, while closed.
+    func follow() {
+        guard !presentation.open, let screen = screenFor(), screen != placedOn else { return }
+        place()
+    }
+
+    func tearDown() {
+        setVisible(false)
+        poll?.invalidate()
+        observers.removeAll()
+    }
+
     private func place() {
-        guard let screen else { return }
+        guard let screen = screenFor() else { return }
+        placedOn = screen
         let frame = screen.frame
         if screen.safeAreaInsets.top > 0,
            let left = screen.auxiliaryTopLeftArea?.width, let right = screen.auxiliaryTopRightArea?.width {
@@ -246,6 +270,55 @@ final class NotchController {
 
     private func setIgnores(_ value: Bool) {
         if panel.ignoresMouseEvents != value { panel.ignoresMouseEvents = value }
+    }
+}
+
+/// One notch per display, or one that follows the pointer, per Settings.
+@MainActor
+final class NotchHost {
+    private let model: AppModel
+    private var notches: [NotchController] = []
+    private var observers = Set<AnyCancellable>()
+    private var follow: Timer?
+
+    init(model: AppModel) {
+        self.model = model
+        model.$notchScreens.removeDuplicates()
+            .sink { [weak self] screens in self?.rebuild(screens) }
+            .store(in: &observers)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in guard let self else { return }; self.rebuild(self.model.notchScreens) }
+            .store(in: &observers)
+    }
+
+    private func rebuild(_ screens: NotchScreens) {
+        notches.forEach { $0.tearDown() }
+        follow?.invalidate()
+        follow = nil
+        switch screens {
+        case .builtIn:
+            notches = [NotchController(model: model)]
+        case .all:
+            notches = NSScreen.screens.map { screen in
+                let id = screen.displayID
+                return NotchController(model: model, screen: { NSScreen.screens.first { $0.displayID == id } })
+            }
+        case .pointer:
+            let notch = NotchController(model: model, screen: NotchController.pointerScreen)
+            notches = [notch]
+            // ponytail: a cheap poll; nothing posts "the pointer changed display".
+            let timer = Timer(timeInterval: 0.3, repeats: true) { _ in
+                Task { @MainActor in notch.follow() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            follow = timer
+        }
+    }
+}
+
+private extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
     }
 }
 
