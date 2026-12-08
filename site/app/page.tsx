@@ -8,17 +8,6 @@ const REPO = "https://github.com/GithubAnant/tide";
 
 const delay = (i: number) => ({ "--d": i }) as CSSProperties;
 
-function Arrow() {
-  return (
-    <svg className="i" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M1.25 8a.75.75 0 0 1 .75-.75h10.19L9.47 4.53a.75.75 0 0 1 1.06-1.06l4 4a.75.75 0 0 1 0 1.06l-4 4a.75.75 0 1 1-1.06-1.06l2.72-2.72H2A.75.75 0 0 1 1.25 8"
-      />
-    </svg>
-  );
-}
-
 function DownloadIcon() {
   return (
     <svg className="i" viewBox="0 0 16 16" aria-hidden="true">
@@ -73,7 +62,7 @@ const tiles = [
   { img: "/hero-ui.webp", w: 1200, h: 900, title: "a timer you can see", text: "a ring counts down the session, with the time it ends and +2, +5 and +10 minute buttons when you need a little longer.", alt: "Tide's notch panel in Focus mode showing 16:46 left in a Deep Work session, with a pause button and a playing track below." },
   { img: "/notch-music.webp", w: 1160, h: 870, title: "your music, right there", text: "play, pause, skip, seek, shuffle and set the volume in Spotify, Apple Music or YouTube Music without leaving what you're doing.", alt: "Tide's music player in the notch showing album art, a progress bar and playback controls." },
   { img: "/edge-focus.webp", w: 1200, h: 900, title: "a mix for every mode", text: "each mode starts its own playlist when the timer starts. breaks pause it. swap in your own playlists in settings.", alt: "Tide's panel on the right screen edge showing the Focus timer and the current track." },
-  { img: "/edge-rail.webp", w: 1180, h: 885, title: "glance at the rail", text: "hover the edge for rings: your timer, your pomodoro cycle and the track. hover a ring for its card.", alt: "Tide's slim rail on the right screen edge, with a card showing Focus round 2 of 4 and the next short break." },
+  { img: "/edge-rail.webp", w: 1147, h: 860, title: "glance at the rail", text: "hover the edge for rings: your timer, your pomodoro cycle and the track. hover a ring for its card.", alt: "Tide's slim rail on the right screen edge, with a card showing Focus round 2 of 4 and the next short break." },
 ];
 
 const faqs: [string, ReactNode][] = [
@@ -118,20 +107,20 @@ export default function Home() {
 
       <main id="main">
         <section className="hero">
-          <a className="tag" href="#where">
+          <p className="tag">
             <span className="tag-on">lives in your</span>
             <b>notch</b>
             <i aria-hidden="true" />
             <b>screen edge</b>
             <i aria-hidden="true" />
             <b>menu bar</b>
-          </a>
+          </p>
           <h1>
             meet <img className="h1-icon" src="/icon.png" alt="" width={96} height={96} /> tide
           </h1>
           <p className="lede">
-            a pomodoro focus timer for your Mac that plays your music from <span className="m"><Logo app="spotify" />Spotify</span>,{" "}
-            <span className="m"><Logo app="apple" />Apple Music</span> or <span className="m"><Logo app="youtube" />YouTube Music</span>. four modes, one
+            a pomodoro focus timer for your Mac that plays your music from <span className="nw"><span className="m"><Logo app="spotify" />Spotify</span>,</span>{" "}
+            <span className="m"><Logo app="apple" />Apple Music</span> or <span className="nw"><span className="m"><Logo app="youtube" />YouTube Music</span>.</span> four modes, one
             timer, right where you look.
           </p>
           <p className="actions">
@@ -140,6 +129,7 @@ export default function Home() {
               download for Mac
             </a>
             <a className="btn" href={REPO}>
+              <Logo app="github" />
               star on github
             </a>
           </p>
@@ -205,42 +195,6 @@ export default function Home() {
                 </div>
               </article>
             ))}
-          </div>
-        </section>
-
-        <section className="wrap where" id="where">
-          <div className="head" data-reveal>
-            <h2>lives where you look.</h2>
-          </div>
-          <div className="ways">
-            <article className="way" data-reveal style={delay(0)}>
-              <div className="way-art">
-                <img src="/notch-square.webp" alt="Tide open in the notch, playing a track." width={1000} height={1000} loading="lazy" />
-              </div>
-              <h3>in the notch</h3>
-              <p>hover over the notch and tide drops down. no Dock icon, no window to lose.</p>
-              <a className="go" href={DMG}>download tide <Arrow /></a>
-            </article>
-            <article className="way" data-reveal style={delay(1)}>
-              <div className="way-art">
-                <img src="/edge-sleep.webp" alt="Tide on the right screen edge in Sleep mode, with a 30-minute Wind Down session." width={1200} height={900} loading="lazy" />
-              </div>
-              <h3>on the screen edge</h3>
-              <p>a thin pill on the side of your screen. drag it along the edge to where you like it.</p>
-              <a className="go" href="#install">see how to install <Arrow /></a>
-            </article>
-            <article className="way" data-reveal style={delay(2)}>
-              <div className="way-art menu-art">
-                <img src="/ridge.webp" alt="" width={1586} height={992} loading="lazy" />
-                <div className="menubar" aria-hidden="true">
-                  <span className="mb-dots"><i /><i /><i /></span>
-                  <span className="mb-tide"><img src="/icon.png" alt="" width={18} height={18} />24:13</span>
-                </div>
-              </div>
-              <h3>in the menu bar</h3>
-              <p>prefer it out of the way? the same panel opens from a menu bar item instead.</p>
-              <a className="go" href={REPO}>read the code <Arrow /></a>
-            </article>
           </div>
         </section>
 
@@ -323,6 +277,7 @@ export default function Home() {
                 download for Mac
               </a>
               <a className="btn light" href={REPO}>
+                <Logo app="github" />
                 view on github
               </a>
             </p>
@@ -338,6 +293,7 @@ export default function Home() {
               tide
             </a>
             <p>a pomodoro focus timer that lives in your notch.</p>
+            <p className="copy">© {new Date().getFullYear()} Tide. free and open source.</p>
           </div>
           <div>
             <h2>tide</h2>
@@ -353,7 +309,6 @@ export default function Home() {
             <a href={`${REPO}/issues`}>report an issue</a>
           </div>
         </div>
-        <p className="foot-fine">made for macOS 15 and later. free and open source. screenshots show the real app.</p>
       </footer>
     </>
   );

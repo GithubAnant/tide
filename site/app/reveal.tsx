@@ -1,5 +1,6 @@
 "use client";
 
+import Lenis from "lenis";
 import { useEffect } from "react";
 
 /**
@@ -27,6 +28,16 @@ export function Reveal() {
       io.observe(el);
     }
     return () => io.disconnect();
+  }, []);
+  return null;
+}
+
+/** Gentle smooth scrolling for wheel and anchor links; off for reduced motion and on touch, where native scroll feels right. */
+export function SmoothScroll() {
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 0.9, anchors: { offset: -16 }, autoRaf: true });
+    return () => lenis.destroy();
   }, []);
   return null;
 }

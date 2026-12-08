@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import type { ReactNode } from "react";
-import { Reveal } from "./reveal";
+import { Reveal, SmoothScroll } from "./reveal";
+import "lenis/dist/lenis.css";
 import "./styles.css";
 
 const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         {children}
         <Reveal />
+        <SmoothScroll />
       </body>
     </html>
   );
