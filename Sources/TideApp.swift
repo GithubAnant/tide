@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import SwiftUI
 
 @main
@@ -53,12 +54,19 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
     static let sharedModel = AppModel(preview: frozen != nil || frozenNotch != nil)
 
     var model: AppModel { Self.sharedModel }
+    private var updaterController: SPUStandardUpdaterController?
     private var settingsWindow: NSWindow?
     private var edge: EdgeController?
     private var notch: NotchController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openSettings = { [weak self] in self?.showSettings() }
+        if Self.frozen == nil, Self.frozenNotch == nil {
+            updaterController = SPUStandardUpdaterController(
+                startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
+            )
+            model.checkForUpdates = { [weak self] in self?.updaterController?.checkForUpdates(nil) }
+        }
         if let index = Self.arguments.firstIndex(of: "--mode"), index + 1 < Self.arguments.count,
            let mode = Mode(rawValue: Self.arguments[index + 1]) {
             model.select(mode)

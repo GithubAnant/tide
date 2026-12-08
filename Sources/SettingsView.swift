@@ -20,6 +20,9 @@ struct SettingsView: View {
                     LabeledContent("Long break after", value: "\(model.longEvery) focus sessions")
                 }
             }
+            Section {
+                Button("Check for Updates…", action: model.checkForUpdates)
+            }
             Section("Behavior") {
                 Toggle("Auto-start next Pomodoro phase", isOn: $model.autoStart)
                 Toggle("Spotify follows timer", isOn: $model.musicFollowsTimer)

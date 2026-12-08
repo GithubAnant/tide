@@ -70,6 +70,7 @@ final class AppModel: ObservableObject {
         didSet { if !preview { storedHome = home } }
     }
     var openSettings: () -> Void = {}
+    var checkForUpdates: () -> Void = {}
 
     let spotify: Spotify
     private let preview: Bool
