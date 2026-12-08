@@ -23,29 +23,38 @@ struct PanelView: View {
         HStack(spacing: 10) {
             ModeTabs(model: model)
             Spacer()
-            Menu {
-                Button("Settings…", action: model.openSettings)
-                ForEach(model.home.others, id: \.self) { home in
-                    Button(home.moveTitle) { model.home = home }
-                }
-                Divider()
-                Button("Quit Tide") { NSApp.terminate(nil) }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Palette.secondary)
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            MoreMenu(model: model)
         }
     }
 }
 
-private struct ModeTabs: View {
+/// Settings, moving between homes, quitting.
+struct MoreMenu: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Menu {
+            Button("Settings…", action: model.openSettings)
+            ForEach(model.home.others, id: \.self) { home in
+                Button(home.moveTitle) { model.home = home }
+            }
+            Divider()
+            Button("Quit Tide") { NSApp.terminate(nil) }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Palette.secondary)
+                .frame(width: 30, height: 26)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
+struct ModeTabs: View {
     @ObservedObject var model: AppModel
     @Namespace private var capsule
 
@@ -99,7 +108,7 @@ private struct AddTime: View {
     }
 }
 
-private struct TimerSection: View {
+struct TimerSection: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
@@ -255,7 +264,7 @@ private struct TimerSection: View {
     }
 }
 
-private struct MusicSection: View {
+struct MusicSection: View {
     @ObservedObject var model: AppModel
     @ObservedObject var spotify: Spotify
     @State private var tint: Color = .white
