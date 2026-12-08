@@ -56,11 +56,13 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     var model: AppModel { Self.sharedModel }
     private var updaterController: SPUStandardUpdaterController?
     private var settingsWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
     private var edge: EdgeController?
     private var notch: NotchController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openSettings = { [weak self] in self?.showSettings() }
+        model.showWelcome = { [weak self] in self?.showOnboarding() }
         if Self.frozen == nil, Self.frozenNotch == nil {
             updaterController = SPUStandardUpdaterController(
                 startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil
@@ -71,6 +73,10 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
            let mode = Mode(rawValue: Self.arguments[index + 1]) {
             model.select(mode)
             model.reset() // screenshots start mid-session; land on the picked mode
+        }
+        if Self.arguments.contains("--onboarding")
+            || (Self.frozen == nil && Self.frozenNotch == nil && !UserDefaults.standard.bool(forKey: "onboarded")) {
+            showOnboarding()
         }
         if let frozenNotch = Self.frozenNotch {
             notch = NotchController(model: model, frozen: frozenNotch, page: Self.notchShot == "music" ? .music : .timer)
@@ -86,6 +92,27 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         guard updateCheck == .updatesInBackground else { return }
         let busy = MainActor.assumeIsolated { !Self.sharedModel.idle }
         if busy { throw NSError(domain: "Tide", code: 1, userInfo: [NSLocalizedDescriptionKey: "A session is running."]) }
+    }
+
+    func showOnboarding() {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
+        window.backgroundColor = .black
+        window.isReleasedWhenClosed = false
+        // `--onboarding N` opens on page N, for screenshots.
+        let page = Self.arguments.firstIndex(of: "--onboarding").flatMap { Int(Self.arguments[safe: $0 + 1] ?? "") } ?? 0
+        window.contentViewController = NSHostingController(rootView: OnboardingView(
+            model: model, spotify: model.spotify,
+            finish: { [weak self] in self?.onboardingWindow?.close() }, page: page))
+        window.center()
+        // Closing it any way counts as done; it never comes back on its own.
+        UserDefaults.standard.set(true, forKey: "onboarded")
+        onboardingWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     func showSettings() {

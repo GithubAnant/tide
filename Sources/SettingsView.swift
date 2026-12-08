@@ -28,6 +28,7 @@ struct SettingsView: View {
             }
             Section {
                 Button("Check for Updates…", action: model.checkForUpdates)
+                Button("Show Welcome Tour", action: model.showWelcome)
             }
             Section("Behavior") {
                 Toggle("Auto-start next Pomodoro phase", isOn: $model.autoStart)
