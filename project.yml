@@ -38,7 +38,7 @@ targets:
         SUEnableAutomaticChecks: true
         SUVerifyUpdateBeforeExtraction: true
         SURequireSignedFeed: true
-        NSAppleEventsUsageDescription: Tide reads Spotify playback and controls it when you use its music controls or link music to the timer.
+        NSAppleEventsUsageDescription: Tide reads Spotify and Apple Music playback and controls them when you use Tide’s music controls or link music to the timer.
 schemes:
   Tide:
     build:
