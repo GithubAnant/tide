@@ -281,7 +281,7 @@ struct MusicSection: View {
                                 Text(track.title.isEmpty ? "Nothing playing" : track.title)
                                     .font(.system(size: 13, weight: .semibold))
                                     .lineLimit(1)
-                                Text(track.artist.isEmpty ? "Spotify" : track.artist)
+                                Text(track.artist.isEmpty ? spotify.playerName : track.artist)
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(tint)
                                     .lineLimit(1)
@@ -308,12 +308,12 @@ struct MusicSection: View {
                         }
                         .padding(.top, 2)
                     } else {
-                        Text("Spotify isn’t open")
+                        Text("\(spotify.playerName) isn’t open")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Each activity plays its own playlist.")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Palette.secondary)
-                        Button("Open Spotify", action: spotify.open)
+                        Button("Open \(spotify.playerName)", action: spotify.open)
                             .buttonStyle(CapsuleButton())
                             .padding(.top, 4)
                     }
@@ -333,23 +333,29 @@ struct MusicSection: View {
         .onChange(of: track.artworkURL, initial: true) {
             tint = track.artwork?.averageColor ?? .white
         }
-        .onChange(of: track.artwork == nil) {
+        .onChange(of: track.artwork) {
             tint = track.artwork?.averageColor ?? .white
         }
     }
 
     private func controls(_ track: NowPlaying) -> some View {
         HStack(spacing: 0) {
-            HoverButton(symbol: "music.note.list", action: model.playMix)
-                .help("Play the \(model.activity.title) playlist")
-                .padding(.leading, -7)
+            if spotify.supportsPlaylists {
+                HoverButton(symbol: "music.note.list", action: model.playMix)
+                    .help("Play the \(model.activity.title) playlist")
+                    .padding(.leading, -7)
+            }
             Spacer()
-            HoverButton(symbol: "shuffle", toggle: track.shuffling, action: spotify.toggleShuffle)
+            if spotify.supportsShuffle {
+                HoverButton(symbol: "shuffle", toggle: track.shuffling, action: spotify.toggleShuffle)
+            }
             HoverButton(symbol: "backward.fill", size: 34, action: spotify.previous)
             HoverButton(symbol: track.isPlaying ? "pause.fill" : "play.fill", size: 40,
                         font: .system(size: 22, weight: .semibold), action: spotify.playPause)
             HoverButton(symbol: "forward.fill", size: 34, action: spotify.next)
-            HoverButton(symbol: "repeat", toggle: track.repeating, action: spotify.toggleRepeat)
+            if spotify.supportsRepeat {
+                HoverButton(symbol: "repeat", toggle: track.repeating, action: spotify.toggleRepeat)
+            }
             Spacer()
             VolumeButton(spotify: spotify)
                 .padding(.trailing, -7)
