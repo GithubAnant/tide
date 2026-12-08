@@ -349,20 +349,22 @@ struct NotchView: View {
 
     /// The live activity: mode and progress left of the notch, time right.
     private var wings: some View {
-        HStack(spacing: 0) {
+        // boring.notch's live activity: a mark the notch's height less 12 on
+        // the left, a reading on the right, each inset the same from the ears.
+        let mark = max(16, notch.notch.height - 12)
+        return HStack(spacing: 0) {
             ZStack {
-                Dial(progress: model.progress, tint: model.mode.tint, track: 2.6, arc: 1.6)
-                Image(systemName: model.mode.symbol).font(.system(size: 8, weight: .bold))
+                Dial(progress: model.progress, tint: model.mode.tint, track: mark * 0.14, arc: mark * 0.09)
+                Image(systemName: model.mode.symbol).font(.system(size: mark * 0.42, weight: .bold))
             }
-            .frame(width: 18, height: 18)
-            .frame(width: NotchPresentation.wing, alignment: .center)
+            .frame(width: mark, height: mark)
             Spacer(minLength: notch.notch.width)
             Text(model.remaining)
                 .font(.system(size: 13, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(model.running ? .white : Palette.secondary)
-                .frame(width: NotchPresentation.wing, alignment: .center)
         }
+        .padding(.horizontal, 8)
         .frame(height: notch.notch.height)
         .foregroundStyle(.white)
     }
