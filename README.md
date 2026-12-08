@@ -1,13 +1,17 @@
 # Tide
 
-Tide is a native macOS 15+ menu-bar Pomodoro and session timer with an optional right-edge panel.
-Focus, Relax, Sleep and Meditate use Brain.fm’s mode and activity structure. Spotify playlists stand in for its audio.
+A focus companion for macOS 15+ that lives on the edge of your screen: a black sliver welded to the bezel that becomes your timer and your music.
 
-## Build and run
+- **Edge:** idle, it folds to a thin pill. Hover the edge for rings (timer, pomodoro cycle, track); hover a ring for its card; click to open the full panel.
+- **Menu bar:** the same panel from a menu bar item instead. Switch homes from the `…` menu or right-click.
+- **Modes:** Focus (pomodoro), Relax, Sleep, Meditate with their activities, after Brain.fm's structure. Spotify playlists stand in for its audio; paste your own per activity in Settings.
+- **Spotify:** play/pause, skip, seek, shuffle, repeat, volume, artwork. Starting focus plays the activity playlist, breaks pause it, sleep fades out.
 
-Install Xcode and XcodeGen. The project uses Apple Development signing for team `N6B77Y36J5`.
-Run `make build`, then `make run`. Run `make check` for the session self-check.
-Launch the app with `--preview` for a titled timer window or `--preview-side` for a sample side panel.
+Design lineage: codenotch (side body, rings, cards, springs) and boring.notch (player layout, motion). Logo studies in `Design/logo/`.
 
-Tide only controls the running Spotify desktop app. Use **Open Spotify** to launch it.
-Allow Tide to control Spotify in **System Settings → Privacy & Security → Automation** when prompted.
+## Build
+
+`make build`, `make run`, `make check` (session state machine self-check). Needs Xcode and XcodeGen; signs with Apple Development team `N6B77Y36J5`.
+`--shot-open` / `--shot-rail` freeze the edge with sample timer state for screenshots.
+
+Tide never launches Spotify on its own. Allow it under **System Settings → Privacy & Security → Automation** when asked.

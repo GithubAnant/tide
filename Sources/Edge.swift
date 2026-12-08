@@ -69,8 +69,7 @@ final class EdgeController {
         self.model = model
         self.frozen = frozen
         panel = EdgePanel(contentRect: CGRect(origin: .zero, size: EdgeLayout.window))
-        let host = EdgeHostingView(rootView: EdgeView(model: model, spotify: model.spotify, edge: presentation,
-                                                      open: { [weak self] in self?.set(.open) }))
+        let host = EdgeHostingView(rootView: EdgeView(model: model, spotify: model.spotify, edge: presentation))
         panel.contentView = host
         panel.contextMenu = { [weak model] in
             guard let model else { return nil }
@@ -80,6 +79,11 @@ final class EdgeController {
             menu.addItem(.separator())
             menu.addItem(ClosureMenuItem("Quit Tide") { NSApp.terminate(nil) })
             return menu
+        }
+        panel.onClick = { [weak self] in
+            guard let self, self.presentation.state == .rail else { return false }
+            self.set(.open)
+            return true
         }
         place()
 
@@ -226,6 +230,8 @@ final class EdgeController {
 
 private final class EdgePanel: NSPanel {
     var contextMenu: (() -> NSMenu?)?
+    /// Returns true when the click was taken (the rail opening).
+    var onClick: (() -> Bool)?
 
     init(contentRect: CGRect) {
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel],
@@ -250,6 +256,7 @@ private final class EdgePanel: NSPanel {
             NSMenu.popUpContextMenu(menu, with: event, for: view)
             return
         }
+        if event.type == .leftMouseDown, onClick?() == true { return }
         super.sendEvent(event)
     }
 }
@@ -326,7 +333,6 @@ struct EdgeView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var spotify: Spotify
     @ObservedObject var edge: EdgePresentation
-    let open: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func cells(for model: AppModel) -> [EdgeCell] {
@@ -348,25 +354,27 @@ struct EdgeView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            EdgeShape()
-                .fill(.black)
-                .frame(width: bodySize.width, height: bodySize.height)
-                .position(x: window.width - bodySize.width / 2, y: window.height / 2)
-                .animation(motion(edge.state == .open ? Motion.open : Motion.unfold), value: edge.state)
-                .animation(motion(Motion.unfold), value: cells.count)
+            // Contents live inside the body and are clipped to it, so nothing
+            // can draw past the black while it grows or shrinks.
+            ZStack(alignment: .trailing) {
+                Color.black
+                if edge.state == .open {
+                    PanelView(model: model, spotify: spotify)
+                        .frame(width: EdgeLayout.open.width, height: EdgeLayout.open.height)
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .offset(x: 24))
+                                .animation(motion(Motion.contents.delay(0.06))),
+                            removal: .opacity.animation(.easeOut(duration: 0.1))))
+                }
+            }
+            .frame(width: bodySize.width, height: bodySize.height, alignment: .trailing)
+            .clipShape(EdgeShape())
+            .position(x: window.width - bodySize.width / 2, y: window.height / 2)
+            .animation(motion(edge.state == .open ? Motion.open : Motion.unfold), value: edge.state)
+            .animation(motion(Motion.unfold), value: cells.count)
 
             rail
             card
-
-            if edge.state == .open {
-                PanelView(model: model, spotify: spotify)
-                    .frame(height: EdgeLayout.open.height - 2 * EdgeLayout.flare)
-                    .position(x: window.width - EdgeLayout.open.width / 2, y: window.height / 2)
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.94, anchor: .trailing))
-                            .animation(motion(Motion.contents.delay(0.08))),
-                        removal: .opacity.animation(.easeOut(duration: 0.12))))
-            }
         }
         .frame(width: window.width, height: window.height)
         .environment(\.colorScheme, .dark)
@@ -382,7 +390,7 @@ struct EdgeView: View {
                     railCell(cell, at: context.date)
                         .opacity(shown ? 1 : 0)
                         .offset(x: shown ? 0 : 10.5)
-                        .animation(motion(shown ? Motion.stagger(index) : Motion.crossfade), value: shown)
+                        .animation(shown ? motion(Motion.stagger(index)) : .easeOut(duration: 0.06), value: shown)
                         .position(x: window.width - EdgeLayout.depth / 2,
                                   y: EdgeLayout.ringY(index, of: cells.count) + (EdgeLayout.cell - EdgeLayout.ring) / 2)
                         .animation(motion(Motion.unfold), value: cells.count)
@@ -390,10 +398,7 @@ struct EdgeView: View {
             }
             .frame(width: window.width, height: window.height)
         }
-        .contentShape(Rectangle().size(width: EdgeLayout.depth, height: EdgeLayout.railHeight(cells.count))
-            .offset(x: window.width - EdgeLayout.depth, y: (window.height - EdgeLayout.railHeight(cells.count)) / 2))
-        .onTapGesture(perform: open)
-        .allowsHitTesting(shown)
+        .allowsHitTesting(false)
     }
 
     private func railCell(_ cell: EdgeCell, at date: Date) -> some View {
@@ -481,7 +486,9 @@ struct EdgeView: View {
             .position(x: (window.width - EdgeLayout.depth - EdgeLayout.tailGap) / 2,
                       y: EdgeLayout.ringY(index, of: cells.count))
             .animation(motion(Motion.glide), value: index)
-            .transition(.opacity.combined(with: .offset(x: -9)).animation(.easeOut(duration: 0.18)))
+            .transition(.asymmetric(
+                insertion: .opacity.combined(with: .offset(x: -9)).animation(.easeOut(duration: 0.18)),
+                removal: .opacity.animation(.easeOut(duration: 0.06))))
             .allowsHitTesting(false)
         }
     }

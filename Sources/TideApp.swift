@@ -29,7 +29,7 @@ struct TideApp: App {
 @MainActor
 enum MenuMark {
     static let image: NSImage = {
-        let renderer = ImageRenderer(content: TideMark(level: 0.46, ring: .black, water: AnyShapeStyle(Color.black))
+        let renderer = ImageRenderer(content: TideMark(ink: .black, accent: false)
             .frame(width: 16, height: 16))
         renderer.scale = 2
         let image = renderer.nsImage ?? NSImage(systemSymbolName: "timer", accessibilityDescription: nil)!

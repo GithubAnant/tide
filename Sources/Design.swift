@@ -7,8 +7,6 @@ enum Palette {
     static let track = Color.white.opacity(0.188)
     static let fill = Color.white.opacity(0.08)
 
-    static let focusGradient = LinearGradient(
-        colors: [Color(hex: 0xFF8A3D), Color(hex: 0xFF3F00)], startPoint: .top, endPoint: .bottom)
 }
 
 /// Springs, from codenotch's fold and boring.notch's open/close.

@@ -83,7 +83,8 @@ private struct TimerSection: View {
                 TimerDial(progress: model.progress, tint: model.mode.tint, live: model.running)
                 VStack(spacing: 2) {
                     Text(model.remaining)
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(.system(size: 25, weight: .semibold))
+                        .tracking(-0.3)
                         .monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                     Text(model.segmentTitle)
@@ -91,7 +92,7 @@ private struct TimerSection: View {
                         .foregroundStyle(Palette.secondary)
                 }
             }
-            .frame(width: 128, height: 128)
+            .frame(width: 134, height: 134)
 
             VStack(alignment: .leading, spacing: 0) {
                 Menu {
@@ -149,7 +150,7 @@ private struct TimerSection: View {
                         .help("Skip")
                 }
             }
-            .frame(height: 128)
+            .frame(height: 134)
         }
     }
 
@@ -157,7 +158,9 @@ private struct TimerSection: View {
         switch model.session.clock {
         case let .running(_, endsAt, _): "Ends " + endsAt.formatted(date: .omitted, time: .shortened)
         case .paused: "Paused"
-        case let .idle(next): "\(Int(model.session.plan.duration(for: next) / 60)) min \(model.segmentTitle.lowercased())"
+        case .idle:
+            model.cycleLength > 0 ? "Round \(model.cycleCompleted + 1) of \(model.cycleLength)"
+                : "\(Int(model.session.plan.duration(for: .block) / 60)) minute session"
         }
     }
 }
@@ -326,7 +329,7 @@ struct TimerDial: View {
     var body: some View {
         GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
-            let inset: CGFloat = 15
+            let inset: CGFloat = 14
             let arc: CGFloat = 6
             let value = progress.clamped
             ZStack {
