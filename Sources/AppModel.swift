@@ -60,7 +60,11 @@ final class AppModel: ObservableObject {
     @AppStorage("longEvery") private var storedLongEvery = 4
 
     @Published private(set) var session = Session(plan: Mode.focus.plan)
+    /// The mode of the session on the clock.
     @Published private(set) var mode: Mode = .focus
+    /// A mode picked while a session was running; it takes over once that
+    /// session is done or reset, so switching never throws away a timer.
+    @Published private(set) var pendingMode: Mode?
     @Published private(set) var activity = Mode.focus.activities[0]
     @Published private(set) var now = Date()
     /// Bumps each time a segment runs out, for the surface to celebrate.
@@ -188,12 +192,22 @@ final class AppModel: ObservableObject {
     }
 
     func select(_ mode: Mode) {
+        guard idle else {
+            pendingMode = mode == self.mode ? nil : mode
+            return
+        }
+        pendingMode = nil
         guard self.mode != mode else { return }
-        if musicFollowsTimer, !idle { spotify.pause() }
         self.mode = mode
         activity = mode.activities[0]
         session = Session(plan: plan(for: mode))
         schedule()
+    }
+
+    /// Switch to the mode picked mid-session, now that the clock is idle.
+    private func applyPendingMode() {
+        guard idle, let pending = pendingMode else { return }
+        select(pending)
     }
 
     func select(_ activity: Activity) {
@@ -233,12 +247,14 @@ final class AppModel: ObservableObject {
         session.skip(now: date)
         updateIdlePlan()
         schedule()
+        applyPendingMode()
     }
 
     func reset() {
         if musicFollowsTimer, !idle { spotify.pause() }
         session = Session(plan: plan(for: mode))
         schedule()
+        applyPendingMode()
     }
 
     private func plan(for mode: Mode, keepingCycle: Bool = false) -> Plan {
@@ -316,7 +332,9 @@ final class AppModel: ObservableObject {
         completions += 1
         updateIdlePlan()
 
-        if autoStart, finished != .block, !preview {
+        if pendingMode != nil {
+            applyPendingMode()
+        } else if autoStart, finished != .block, !preview {
             session.start(now: date)
             startMusicForCurrentSegment()
         } else if musicFollowsTimer, !finished.isBreak {

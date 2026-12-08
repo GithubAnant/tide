@@ -61,7 +61,7 @@ struct ModeTabs: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Mode.allCases, id: \.self) { mode in
-                let selected = model.mode == mode
+                let selected = (model.pendingMode ?? model.mode) == mode
                 Button {
                     withAnimation(.smooth) { model.select(mode) }
                 } label: {
@@ -254,7 +254,8 @@ struct TimerSection: View {
     }
 
     private var caption: String {
-        switch model.session.clock {
+        if let next = model.pendingMode, !model.idle { return "\(next.title) next" }
+        return switch model.session.clock {
         case let .running(_, endsAt, _): "Ends " + endsAt.formatted(date: .omitted, time: .shortened)
         case .paused: "Paused"
         case .idle:
