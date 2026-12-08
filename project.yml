@@ -2,11 +2,17 @@ name: Tide
 options:
   deploymentTarget:
     macOS: "15.0"
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   Tide:
     type: application
     platform: macOS
     sources: [Sources]
+    dependencies:
+      - package: Sparkle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.anant.tide
@@ -27,6 +33,11 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
         LSUIElement: true
+        SUFeedURL: https://github.com/GithubAnant/tide/releases/latest/download/appcast.xml
+        SUPublicEDKey: r/wzfX3qCUJgrxrzDSu/zgdeQXzNtoYc/F3Y44K9IL8=
+        SUEnableAutomaticChecks: true
+        SUVerifyUpdateBeforeExtraction: true
+        SURequireSignedFeed: true
         NSAppleEventsUsageDescription: Tide reads Spotify playback and controls it when you use its music controls or link music to the timer.
 schemes:
   Tide:
