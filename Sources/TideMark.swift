@@ -49,19 +49,39 @@ private struct Crest: Shape {
     }
 }
 
-/// App icon artwork, rendered into the asset catalog by `Scripts/icon.swift`.
+/// App icon artwork, "Edge Tide": an orange wave rolling in from the right
+/// edge, the way Tide arrives on screen. Rendered by `Scripts/icon.swift`.
 struct TideIcon: View {
     var body: some View {
+        let body = RoundedRectangle(cornerRadius: 185, style: .continuous)
         ZStack {
-            RoundedRectangle(cornerRadius: 185, style: .continuous)
-                .fill(LinearGradient(colors: [Color(white: 0.14), Color(white: 0.02)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 185, style: .continuous)
-                    .strokeBorder(.white.opacity(0.08), lineWidth: 2))
-                .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
-                .padding(100)
-            TideMark()
-                .padding(240)
+            body.fill(LinearGradient(colors: [Color(hex: 0x1E6A84), Color(hex: 0x082C3E)],
+                                     startPoint: .top, endPoint: .bottom))
+            EdgeWave()
+                .fill(LinearGradient(colors: [Color(hex: 0xFF7A3D), Color(hex: 0xFF5A1F), Color(hex: 0xE8440C)],
+                                     startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.45), radius: 18, x: -8, y: 6)
         }
+        .clipShape(body)
+        .overlay(body.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.02)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 3))
+        .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
+        .padding(100)
         .frame(width: 1024, height: 1024)
+    }
+}
+
+private struct EdgeWave: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height) }
+        var path = Path()
+        path.move(to: p(0.98, 0.02))
+        path.addCurve(to: p(0.46, 0.38), control1: p(0.75, 0.06), control2: p(0.48, 0.18))
+        path.addCurve(to: p(0.50, 0.56), control1: p(0.45, 0.46), control2: p(0.53, 0.50))
+        path.addCurve(to: p(0.26, 1.05), control1: p(0.46, 0.64), control2: p(0.26, 0.76))
+        path.addLine(to: p(1.05, 1.05))
+        path.addLine(to: p(1.05, -0.05))
+        path.closeSubpath()
+        return path
     }
 }
