@@ -1,0 +1,58 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #101010;
+  color: #fafafa;
+  line-height: 1.55;
+}
+
+main {
+  width: min(42rem, 100% - 2rem);
+  margin: 4rem auto;
+}
+
+h1 { font-size: 3rem; }
+
+.download {
+  display: inline-block;
+  padding: 0.7rem 1rem;
+  background: #ff5a1f;
+  color: #101010;
+  border-radius: 0.4rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+section { margin-top: 2.5rem; }
+ol { padding-left: 1.4rem; }
+li + li { margin-top: 0.75rem; }
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: #262626;
+  border-radius: 0.4rem;
+}
+
+.command pre {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.command button {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  cursor: pointer;
+}
+
+.copy-status { font-size: 0.875rem; }
