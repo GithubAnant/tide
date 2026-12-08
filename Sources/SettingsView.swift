@@ -2,9 +2,15 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var spotify: Spotify
     @State private var playlistActivity = Mode.focus.activities[0]
     @State private var playlistInput = ""
     @State private var invalidPlaylist = false
+
+    init(model: AppModel) {
+        self.model = model
+        spotify = model.spotify
+    }
 
     var body: some View {
         Form {
@@ -25,7 +31,12 @@ struct SettingsView: View {
             }
             Section("Behavior") {
                 Toggle("Auto-start next Pomodoro phase", isOn: $model.autoStart)
-                Toggle("Spotify follows timer", isOn: $model.musicFollowsTimer)
+                Toggle("Music follows timer", isOn: $model.musicFollowsTimer)
+                Picker("Music player", selection: $spotify.preference) {
+                    ForEach(MusicPreference.allCases, id: \.self) { preference in
+                        Text(preference.rawValue).tag(preference)
+                    }
+                }
                 Picker("Tide lives on", selection: $model.home) {
                     ForEach(Home.allCases, id: \.self) { Text($0.title).tag($0) }
                 }

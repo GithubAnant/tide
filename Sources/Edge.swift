@@ -622,7 +622,7 @@ struct EdgeView: View {
         switch cell {
         case .timer: model.activity.title
         case .cycle: "Pomodoro"
-        case .music: spotify.isRunning ? (spotify.nowPlaying.title.isEmpty ? "Spotify" : spotify.nowPlaying.title) : "Spotify"
+        case .music: spotify.nowPlaying.title.isEmpty ? spotify.playerName : spotify.nowPlaying.title
         }
     }
 
@@ -648,7 +648,7 @@ struct EdgeView: View {
         case .music:
             let track = spotify.nowPlaying
             guard spotify.isRunning else {
-                return [CardRow.Row(label: "Spotify isn’t open", trailing: "Click to open Tide")]
+                return [CardRow.Row(label: "\(spotify.playerName) isn’t open", trailing: "Click to open Tide")]
             }
             let elapsed = track.elapsed(at: date)
             return [CardRow.Row(label: track.artist, trailing: "\(Self.minutes(elapsed)) / \(Self.minutes(track.duration))",
