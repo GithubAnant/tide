@@ -27,7 +27,16 @@ final class ScriptMusicBackend: @unchecked Sendable {
                 set AppleScript's text item delimiters to (ASCII character 30)
                 try
                     set currentSong to current track
-                    return {playback, name of currentSong, artist of currentSong, \(spotify ? "artwork url" : "persistent ID") of currentSong, player position, duration of currentSong, shuffleState, repeatState, volumeLevel} as text
+                    -- Resolve app properties before coercing the list to text.
+                    set trackTitle to name of currentSong
+                    set trackArtist to artist of currentSong
+                    set trackPosition to player position
+                    set trackDuration to duration of currentSong
+                    set artworkKey to ""
+                    try
+                        set artworkKey to (\(spotify ? "artwork url" : "persistent ID") of currentSong) as text
+                    end try
+                    return {playback, trackTitle, trackArtist, artworkKey, trackPosition, trackDuration, shuffleState, repeatState, volumeLevel} as text
                 on error
                     return {playback, "", "", "", 0, 0, shuffleState, repeatState, volumeLevel} as text
                 end try
