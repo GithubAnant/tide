@@ -46,9 +46,9 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
     private static let frozen: EdgeState? = arguments.contains("--shot-open") ? .open
         : arguments.contains("--shot-rail") ? .rail : nil
 
-    /// `--shot-notch open|live`: freeze the notch home open, or closed with a session running.
-    private static let frozenNotch: Bool? = arguments.firstIndex(of: "--shot-notch")
-        .map { arguments[safe: $0 + 1] == "open" }
+    /// `--shot-notch open|music|live`: freeze the notch home open on a page, or closed with a session running.
+    private static let notchShot = arguments.firstIndex(of: "--shot-notch").map { arguments[safe: $0 + 1] ?? "" }
+    private static let frozenNotch: Bool? = notchShot.map { $0 != "live" }
 
     static let sharedModel = AppModel(preview: frozen != nil || frozenNotch != nil)
 
@@ -64,7 +64,7 @@ final class TideDelegate: NSObject, NSApplicationDelegate {
             model.select(mode)
         }
         if let frozenNotch = Self.frozenNotch {
-            notch = NotchController(model: model, frozen: frozenNotch)
+            notch = NotchController(model: model, frozen: frozenNotch, page: Self.notchShot == "music" ? .music : .timer)
         } else {
             edge = EdgeController(model: model, frozen: Self.frozen)
             notch = NotchController(model: model)
