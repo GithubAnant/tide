@@ -11,7 +11,7 @@ Design lineage: codenotch (side body, rings, cards, springs) and boring.notch (p
 
 ## Install
 
-Tide requires macOS 15 or later. The [Tide site](https://tide.vercel.app) is pending confirmation. [Download Tide.dmg](https://github.com/GithubAnant/tide/releases/latest/download/Tide.dmg).
+Tide requires macOS 15 or later. Get it from [tide-focus.vercel.app](https://tide-focus.vercel.app). [Download Tide.dmg](https://github.com/GithubAnant/tide/releases/latest/download/Tide.dmg).
 
 1. Open Tide.dmg and drag Tide to Applications.
 2. Open Terminal and run:
