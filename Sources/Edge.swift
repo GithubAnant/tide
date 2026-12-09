@@ -25,7 +25,7 @@ enum EdgeLayout {
     static let tailGap: CGFloat = 10.5
 
     static let open = CGSize(width: PanelView.width + 40, height: 432)
-    static let window = CGSize(width: 400, height: 520)
+    static let window = CGSize(width: 440, height: 540)
 
     static func railHeight(_ cells: Int) -> CGFloat {
         2 * flare + padTop + CGFloat(cells) * cell + CGFloat(max(0, cells - 1)) * cellSpacing + padBottom
@@ -471,7 +471,7 @@ struct EdgeView: View {
                     .opacity(glow)
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(edge.state == .folded ? 0 : 0.55), radius: 16, x: -4, y: 4)
+            .shadow(color: .black.opacity(edge.state == .folded ? 0 : 0.4), radius: 10, y: 3)
             .position(x: window.width - bodySize.width / 2, y: window.height / 2)
             .animation(motion(edge.state == .open ? Motion.open : edge.previous == .open ? Motion.close : Motion.unfold),
                        value: edge.state)
