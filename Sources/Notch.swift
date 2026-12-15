@@ -372,6 +372,8 @@ private final class NotchPanel: NSPanel {
 struct NotchShape: Shape {
     var top: CGFloat
     var bottom: CGFloat
+    /// Leave the top edge open, so a stroke traces only the curved outline.
+    var outline = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(top, bottom) }
@@ -388,7 +390,7 @@ struct NotchShape: Shape {
         path.addQuadCurve(to: CGPoint(x: rect.maxX - top, y: rect.maxY - bottom), control: CGPoint(x: rect.maxX - top, y: rect.maxY))
         path.addLine(to: CGPoint(x: rect.maxX - top, y: rect.minY + top))
         path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX - top, y: rect.minY))
-        path.closeSubpath()
+        if !outline { path.closeSubpath() }
         return path
     }
 }
@@ -426,7 +428,8 @@ struct NotchView: View {
         .background(.black)
         .clipShape(shape)
         .overlay {
-            shape.stroke(Palette.green, lineWidth: 2)
+            NotchShape(top: shape.top, bottom: shape.bottom, outline: true)
+                .stroke(Palette.green, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 .shadow(color: Palette.green, radius: 10)
                 .opacity(glow)
                 .allowsHitTesting(false)

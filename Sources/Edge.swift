@@ -397,6 +397,9 @@ final class ClosureMenuItem: NSMenuItem {
 /// codenotch's side body: welded to the bezel at x = maxX, flaring out of it
 /// at both ends with a concave sweep, rounded on the screen side.
 struct EdgeShape: Shape {
+    /// Leave the bezel side open, so a stroke traces only the curved outline.
+    var outline = false
+
     func path(in rect: CGRect) -> Path {
         let w = rect.width, h = rect.height
         let corner = min(EdgeLayout.corner, w / 2, h / 4)
@@ -415,7 +418,7 @@ struct EdgeShape: Shape {
         path.addCurve(to: p(corner, h - flare), control1: p(0, h - flare - corner + k * corner), control2: p(corner - k * corner, h - flare))
         path.addLine(to: p(w - flare, h - flare))
         path.addCurve(to: p(w, h), control1: p(w - flare * 0.62, h - flare), control2: p(w, h - flare * 0.78))
-        path.closeSubpath()
+        if !outline { path.closeSubpath() }
         return path
     }
 }
@@ -500,8 +503,8 @@ struct EdgeView: View {
             .frame(width: bodySize.width, height: bodySize.height)
             .clipShape(EdgeShape())
             .overlay {
-                EdgeShape()
-                    .stroke(Palette.green, lineWidth: 2)
+                EdgeShape(outline: true)
+                    .stroke(Palette.green, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .shadow(color: Palette.green, radius: 10)
                     .shadow(color: Palette.green.opacity(0.6), radius: 22)
                     .opacity(glow)
