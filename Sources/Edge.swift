@@ -50,6 +50,8 @@ final class EdgePresentation: ObservableObject {
     @Published var state = EdgeState.folded { willSet { previous = state } }
     private(set) var previous = EdgeState.folded
     @Published var hovered: EdgeCell?
+    /// Which screen edge it hugs; drag it across the screen to switch.
+    @Published var left = UserDefaults.standard.bool(forKey: "edgeLeft")
 }
 
 // MARK: - Window
@@ -65,6 +67,8 @@ final class EdgeController {
     private var leaveTask: Task<Void, Never>?
     private var menuOpen = false
     private var poll: Timer?
+    private var follow: Timer?
+    private var display: CGDirectDisplayID?
 
     init(model: AppModel, frozen: EdgeState? = nil) {
         self.model = model
@@ -79,6 +83,12 @@ final class EdgeController {
             for home in model.home.others {
                 menu.addItem(ClosureMenuItem(home.moveTitle) { model.home = home })
             }
+            menu.addItem(ClosureMenuItem(self.presentation.left ? "Move to Right Edge" : "Move to Left Edge") { [weak self] in
+                guard let self else { return }
+                self.presentation.left.toggle()
+                UserDefaults.standard.set(self.presentation.left, forKey: "edgeLeft")
+                self.place()
+            })
             menu.addItem(.separator())
             menu.addItem(ClosureMenuItem("Quit Tide") { NSApp.terminate(nil) })
             return menu
@@ -92,11 +102,17 @@ final class EdgeController {
             guard let self else { return }
             self.presentation.hovered = nil
             self.offset += dy
+            // Past the middle of the screen, it jumps to the other edge.
+            if let screen = self.panel.screen {
+                let left = NSEvent.mouseLocation.x < screen.frame.midX
+                if left != self.presentation.left { self.presentation.left = left }
+            }
             self.place()
         }
         panel.onDragEnd = { [weak self] in
             guard let self else { return }
             UserDefaults.standard.set(Double(self.offset), forKey: "edgeOffset")
+            UserDefaults.standard.set(self.presentation.left, forKey: "edgeLeft")
             self.pointerMoved()
         }
         place()
@@ -134,12 +150,14 @@ final class EdgeController {
     private var offset = CGFloat(UserDefaults.standard.double(forKey: "edgeOffset"))
 
     private func place() {
-        guard let screen = NSScreen.screens.first else { return }
+        // The screen with the focused window, so the edge follows you between displays.
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        display = screen.displayID
         let size = EdgeLayout.window
         // Keep the open panel on screen wherever the rail was slid to.
         let reach = max(0, (screen.visibleFrame.height - EdgeLayout.open.height) / 2 - 8)
         offset = min(max(offset, -reach), reach)
-        panel.setFrame(CGRect(x: screen.frame.maxX - size.width,
+        panel.setFrame(CGRect(x: presentation.left ? screen.frame.minX : screen.frame.maxX - size.width,
                               y: screen.visibleFrame.midY - size.height / 2 + offset,
                               width: size.width, height: size.height), display: true)
     }
@@ -148,9 +166,23 @@ final class EdgeController {
         if visible {
             panel.orderFrontRegardless()
             startMonitoring()
+            // ponytail: a cheap poll; nothing posts "the focused display changed".
+            if follow == nil, frozen == nil {
+                let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
+                    Task { @MainActor in
+                        guard let self, self.presentation.state != .open,
+                              let main = NSScreen.main, main.displayID != self.display else { return }
+                        self.place()
+                    }
+                }
+                RunLoop.main.add(timer, forMode: .common)
+                follow = timer
+            }
             pointerMoved()
         } else {
             panel.orderOut(nil)
+            follow?.invalidate()
+            follow = nil
             monitors.forEach(NSEvent.removeMonitor)
             monitors.removeAll()
         }
@@ -213,10 +245,12 @@ final class EdgeController {
         pointerMoved()
     }
 
-    /// The cursor in window coordinates, top-left origin.
+    /// The cursor in window coordinates, top-left origin, mirrored on the
+    /// left edge so all the geometry below can assume the right edge.
     private var pointer: CGPoint {
         let mouse = NSEvent.mouseLocation
-        return CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
+        let x = mouse.x - panel.frame.minX
+        return CGPoint(x: presentation.left ? panel.frame.width - x : x, y: panel.frame.maxY - mouse.y)
     }
 
     private func pointerMoved() {
@@ -323,7 +357,7 @@ private final class EdgePanel: NSPanel {
         var dragging = false
         while let event = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if event.type == .leftMouseUp { break }
-            travelled += abs(event.deltaY)
+            travelled += abs(event.deltaY) + abs(event.deltaX)
             if !dragging, travelled > 4 { dragging = true }
             if dragging { onDrag?(-event.deltaY) }
         }
@@ -434,6 +468,7 @@ struct EdgeView: View {
 
     private var cells: [EdgeCell] { Self.cells(for: model) }
     private var window: CGSize { EdgeLayout.window }
+    private var flip: CGFloat { edge.left ? -1 : 1 }
 
     private var bodySize: CGSize {
         switch edge.state {
@@ -454,6 +489,7 @@ struct EdgeView: View {
                 if edge.state == .open {
                     PanelView(model: model, spotify: spotify)
                         .frame(width: EdgeLayout.open.width, height: EdgeLayout.open.height)
+                        .scaleEffect(x: flip, y: 1)
                         .offset(x: (bodySize.width - EdgeLayout.open.width) / 2)
                         .transition(.asymmetric(
                             insertion: .opacity.combined(with: .offset(x: 24))
@@ -482,6 +518,9 @@ struct EdgeView: View {
         }
         .scaleEffect(pop ? 1.07 : 1, anchor: .trailing)
         .frame(width: window.width, height: window.height)
+        // Drawn for the right edge; on the left the whole surface mirrors and
+        // each piece of content mirrors back so text reads normally.
+        .scaleEffect(x: flip, y: 1)
         .environment(\.colorScheme, .dark)
         .onChange(of: model.completions) { celebrate() }
     }
@@ -493,7 +532,7 @@ struct EdgeView: View {
         return TimelineView(.periodic(from: .now, by: 1)) { context in
             ZStack(alignment: .topLeading) {
                 ForEach(Array(cells.enumerated()), id: \.element) { index, cell in
-                    railCell(cell, at: context.date)
+                    railCell(cell, at: context.date).scaleEffect(x: flip, y: 1)
                         .opacity(shown ? 1 : 0)
                         .offset(x: shown ? 0 : 10.5)
                         .animation(shown ? motion(Motion.stagger(index)) : .easeOut(duration: 0.06), value: shown)
@@ -580,10 +619,11 @@ struct EdgeView: View {
         if edge.state == .rail, let cell = edge.hovered, let index = cells.firstIndex(of: cell) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 cardContent(cell, at: context.date)
+                    .scaleEffect(x: flip, y: 1)
                     .id(cell)
                     .transition(.opacity.animation(Motion.crossfade))
                     .padding(EdgeLayout.cardPadding)
-                    .frame(width: EdgeLayout.cardWidth, alignment: .leading)
+                    .frame(width: EdgeLayout.cardWidth, alignment: edge.left ? .trailing : .leading)
                     .padding(.trailing, EdgeLayout.tailLength)
                     .background(CardShape().fill(.black).shadow(color: .black.opacity(0.5), radius: 12, x: -3, y: 4))
                     .fixedSize(horizontal: false, vertical: true)
