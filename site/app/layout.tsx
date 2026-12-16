@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Tide: a focus timer for your Mac's notch",
   description:
     "A free, open source pomodoro timer for macOS that lives in the notch, on the screen edge or in the menu bar, and plays your music.",
-  metadataBase: new URL("https://tide-focus.vercel.app"),
+  metadataBase: new URL("https://tide.anants.studio"),
   openGraph: { images: "/hero.webp" },
 };
 

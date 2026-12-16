@@ -1,17 +1,54 @@
-# Tide
+<p align="center">
+  <img src="Design/logo/app-icon-matte.png" width="128" alt="Tide app icon">
+</p>
 
-A focus companion for macOS 15+ that lives on the edge of your screen: a black sliver welded to the bezel that becomes your timer and your music.
+<h1 align="center">Tide</h1>
 
-- **Edge:** idle, it folds to a thin pill. Hover the edge for rings (timer, pomodoro cycle, track); hover a ring for its card; click to open the full panel; drag the rail to slide it along the edge. A finished session flashes the outline green.
-- **Menu bar:** the same panel from a menu bar item instead. Switch homes from the `…` menu or right-click.
-- **Modes:** Focus (pomodoro), Relax, Sleep, Meditate with their activities, after Brain.fm's structure. Spotify playlists stand in for its audio; paste your own per activity in Settings.
-- **Spotify:** play/pause, skip, seek, shuffle, repeat, volume, artwork. Starting focus plays the activity playlist, breaks pause it, sleep fades out.
+<p align="center">
+  A focus timer and music player that lives in your notch, on the edge of your screen or in the menu bar.<br>
+  macOS 15+
+</p>
 
-Design lineage: codenotch (side body, rings, cards, springs) and boring.notch (player layout, motion). Logo studies in `Design/logo/`.
+<p align="center">
+  <a href="https://github.com/GithubAnant/tide/releases/latest/download/Tide.dmg"><b>Download Tide.dmg</b></a>
+  ·
+  <a href="https://tide.anants.studio">tide.anants.studio</a>
+  ·
+  <a href="https://github.com/GithubAnant/tide/releases">Releases</a>
+</p>
+
+<p align="center">
+  <img src="site/public/hero.webp" alt="Tide open in the MacBook notch">
+</p>
+
+## What it does
+
+<table>
+  <tr>
+    <td width="50%"><img src="site/public/hero-ui.webp" alt="Tide's notch panel in Focus mode with a countdown ring and the current track"></td>
+    <td width="50%"><img src="site/public/notch-music.webp" alt="Tide's music player in the notch with album art and playback controls"></td>
+  </tr>
+  <tr>
+    <td><b>A timer you can see.</b> A ring counts down the session, with the time it ends and +2, +5 and +10 minute buttons.</td>
+    <td><b>Your music, right there.</b> Play, pause, skip, seek, shuffle and volume for Spotify, Apple Music, YouTube Music, or whatever is playing in any app.</td>
+  </tr>
+  <tr>
+    <td><img src="site/public/edge-rail.webp" alt="Tide's slim rail on the screen edge with a Focus round card"></td>
+    <td><img src="site/public/edge-focus.webp" alt="Tide's panel open on the screen edge with the Focus timer and current track"></td>
+  </tr>
+  <tr>
+    <td><b>Glance at the rail.</b> On the screen edge, hover for rings: timer, pomodoro cycle and track. Hover a ring for its card.</td>
+    <td><b>A mix for every mode.</b> Focus, Relax, Sleep and Meditate each start their own playlist. Breaks pause it, sleep fades it out.</td>
+  </tr>
+</table>
+
+- **Three homes.** The notch (default), the left or right screen edge, or the menu bar. The edge follows the display you're working on and can be dragged to either side.
+- **Music from anywhere.** Pick Spotify, Apple Music or YouTube Music, or choose **All Apps** to follow the system's Now Playing, like boring.notch.
+- **Stays out of the way.** A finished session flashes the outline green. Updates install through Sparkle, never mid-session.
 
 ## Install
 
-Tide requires macOS 15 or later. Get it from [tide-focus.vercel.app](https://tide-focus.vercel.app). [Download Tide.dmg](https://github.com/GithubAnant/tide/releases/latest/download/Tide.dmg).
+Tide requires macOS 15 or later. [Download Tide.dmg](https://github.com/GithubAnant/tide/releases/latest/download/Tide.dmg).
 
 1. Open Tide.dmg and drag Tide to Applications.
 2. Open Terminal and run:
@@ -41,3 +78,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 GitHub Actions builds and publishes the DMG, ZIP, and Sparkle appcast. To retry an unpublished tag, run the **Release Tide** workflow with that tag.
 
 To package locally with Xcode and XcodeGen, supply a matching Sparkle EdDSA seed through the `SPARKLE_PRIVATE_KEY` environment variable, then run `Scripts/release.sh vX.Y.Z OUTPUT_DIR`.
+
+## Credits
+
+Design lineage: codenotch (side body, rings, cards, springs) and boring.notch (player layout, motion). System Now Playing uses [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause, `Vendor/mediaremote-adapter/LICENSE`). Logo studies live in `Design/logo/`.

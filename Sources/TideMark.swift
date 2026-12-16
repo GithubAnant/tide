@@ -49,39 +49,46 @@ private struct Crest: Shape {
     }
 }
 
-/// App icon artwork, "Edge Tide": an orange wave rolling in from the right
-/// edge, the way Tide arrives on screen. Rendered by `Scripts/icon.swift`.
+/// App icon artwork, "Matte": the menu bar curl in orange on soft-touch
+/// graphite, lit from the top. Rendered by `Scripts/icon.swift`.
 struct TideIcon: View {
     var body: some View {
         let body = RoundedRectangle(cornerRadius: 185, style: .continuous)
         ZStack {
-            body.fill(LinearGradient(colors: [Color(hex: 0x1E6A84), Color(hex: 0x082C3E)],
-                                     startPoint: .top, endPoint: .bottom))
-            EdgeWave()
-                .fill(LinearGradient(colors: [Color(hex: 0xFF7A3D), Color(hex: 0xFF5A1F), Color(hex: 0xE8440C)],
-                                     startPoint: .top, endPoint: .bottom))
-                .shadow(color: .black.opacity(0.45), radius: 18, x: -8, y: 6)
+            body.fill(LinearGradient(colors: [Color(hex: 0x303033), Color(hex: 0x131315)], startPoint: .top, endPoint: .bottom))
+            LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03), .clear],
+                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55))
+            Grain()
+            // raised edge: lit top lip, shaded bottom lip
+            body.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05), .clear, .black.opacity(0.5)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 34).blur(radius: 14)
+            Crest(full: true)
+                .stroke(Color(hex: 0xFF5A1F), style: StrokeStyle(lineWidth: 53, lineCap: .round))
+                .frame(width: 560, height: 560)
+                .shadow(color: .black.opacity(0.5), radius: 14, y: 8)
         }
         .clipShape(body)
-        .overlay(body.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.02)],
-                                                  startPoint: .top, endPoint: .bottom), lineWidth: 3))
+        .overlay(body.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.04), .black.opacity(0.3)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 4))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
         .padding(100)
         .frame(width: 1024, height: 1024)
     }
 }
 
-private struct EdgeWave: Shape {
-    func path(in rect: CGRect) -> Path {
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height) }
-        var path = Path()
-        path.move(to: p(0.98, 0.02))
-        path.addCurve(to: p(0.46, 0.38), control1: p(0.75, 0.06), control2: p(0.48, 0.18))
-        path.addCurve(to: p(0.50, 0.56), control1: p(0.45, 0.46), control2: p(0.53, 0.50))
-        path.addCurve(to: p(0.26, 1.05), control1: p(0.46, 0.64), control2: p(0.26, 0.76))
-        path.addLine(to: p(1.05, 1.05))
-        path.addLine(to: p(1.05, -0.05))
-        path.closeSubpath()
-        return path
+/// Soft-touch speckle, seeded so every render matches.
+private struct Grain: View {
+    var body: some View {
+        Canvas { context, size in
+            var seed: UInt64 = 0x7469_6465
+            func next() -> CGFloat {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat(seed >> 33) / CGFloat(1 << 31)
+            }
+            for _ in 0..<60000 {
+                let point = CGRect(x: next() * size.width, y: next() * size.height, width: 2, height: 2)
+                context.fill(Path(point), with: .color(next() < 0.5 ? .white.opacity(0.05) : .black.opacity(0.10)))
+            }
+        }
     }
 }
