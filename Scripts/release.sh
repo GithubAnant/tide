@@ -21,6 +21,7 @@ mkdir -p "$scratch/source" "$scratch/sparkle" "$scratch/disk" "$scratch/artifact
 # Generate the project in scratch to avoid touching the local Xcode project and its Info.plist.
 cp "$root/project.yml" "$scratch/source/"
 ditto "$root/Sources" "$scratch/source/Sources"
+ditto "$root/Vendor" "$scratch/source/Vendor"
 cd "$scratch/source"
 xcodegen generate
 public_key=$(/usr/libexec/PlistBuddy -c 'Print SUPublicEDKey' Info.plist)
