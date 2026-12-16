@@ -132,7 +132,7 @@ struct OnboardingView: View {
         Button(action: action) {
             VStack(spacing: 10) {
                 Image(systemName: symbol).font(.system(size: 22, weight: .medium))
-                Text(label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(label).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(selected ? .white : Palette.secondary)
             .frame(maxWidth: .infinity)
@@ -175,6 +175,7 @@ extension MusicPreference {
         case .spotify: "dot.radiowaves.left.and.right"
         case .appleMusic: "music.note"
         case .youtubeMusic: "play.rectangle.fill"
+        case .system: "waveform"
         }
     }
 }

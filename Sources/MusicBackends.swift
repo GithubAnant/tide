@@ -333,3 +333,116 @@ final class YouTubeMusicBackend {
 private func secureArtworkURL(_ text: String) -> URL? {
     URL(string: text).flatMap { $0.scheme == "https" ? $0 : nil }
 }
+
+/// Whatever is playing anywhere on the Mac (any music app, a browser tab, a
+/// podcast) via boring.notch's route: MediaRemote's Now Playing, which since
+/// macOS 15.4 only entitled Apple processes may read, so `/usr/bin/perl` loads
+/// the bundled MediaRemoteAdapter framework and streams it as JSON lines.
+@MainActor
+final class SystemMediaBackend {
+    var onChange: ((NowPlaying, _ sourceBundleID: String?) -> Void)?
+
+    private var process: Process?
+    private var buffer = Data()
+    private var running = false
+
+    private struct Update: Decodable { let payload: Payload }
+    private struct Payload: Decodable {
+        let title: String?
+        let artist: String?
+        let duration: Double?
+        let elapsedTime: Double?
+        let timestamp: String?
+        let playing: Bool?
+        let artworkData: String?
+        let bundleIdentifier: String?
+        let parentApplicationBundleIdentifier: String?
+    }
+
+    private static var adapter: (script: String, framework: String)? {
+        guard let script = Bundle.main.path(forResource: "mediaremote-adapter", ofType: "pl"),
+              let frameworks = Bundle.main.privateFrameworksPath else { return nil }
+        return (script, frameworks + "/MediaRemoteAdapter.framework")
+    }
+
+    func start() {
+        running = true
+        guard process == nil, let adapter = Self.adapter else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [adapter.script, adapter.framework, "stream", "--no-diff", "--debounce=100"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil }
+            Task { @MainActor in self?.receive(data) }
+        }
+        process.terminationHandler = { [weak self] ended in
+            Task { @MainActor in
+                guard let self, self.process === ended else { return }
+                self.process = nil
+                self.buffer.removeAll()
+                // ponytail: fixed 2s retry if the adapter dies; back off if it ever loops.
+                try? await Task.sleep(for: .seconds(2))
+                if self.running { self.start() }
+            }
+        }
+        do {
+            try process.run()
+            self.process = process
+        } catch {
+            onChange?(NowPlaying(), nil)
+        }
+    }
+
+    func stop() {
+        running = false
+        let process = self.process
+        self.process = nil
+        buffer.removeAll()
+        process?.terminate()
+    }
+
+    private func receive(_ data: Data) {
+        guard process != nil else { return }
+        buffer.append(data)
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            let line = buffer.subdata(in: buffer.startIndex..<newline)
+            buffer = buffer.subdata(in: buffer.index(after: newline)..<buffer.endIndex)
+            guard let payload = try? JSONDecoder().decode(Update.self, from: line).payload else { continue }
+            var state = NowPlaying()
+            state.title = payload.title ?? ""
+            state.artist = payload.artist ?? ""
+            state.isPlaying = payload.playing ?? false
+            state.duration = payload.duration ?? 0
+            state.position = payload.elapsedTime ?? 0
+            state.sampledAt = payload.timestamp.flatMap { try? Date($0, strategy: .iso8601) } ?? Date()
+            state.artwork = payload.artworkData
+                .flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) }
+                .flatMap(NSImage.init(data:))
+            onChange?(state, payload.parentApplicationBundleIdentifier ?? payload.bundleIdentifier)
+        }
+    }
+
+    /// MediaRemote commands go to whichever app owns Now Playing.
+    func execute(_ command: MusicCommand) {
+        let arguments: [String]
+        switch command {
+        case .playPause: arguments = ["send", "2"]
+        case .pause: arguments = ["send", "1"]
+        case .next: arguments = ["send", "4"]
+        case .previous: arguments = ["send", "5"]
+        case .seek(let seconds): arguments = ["seek", String(Int(seconds * 1_000_000))]
+        case .volume, .replaceVolume, .shuffle, .repeatMode, .playlist: return
+        }
+        guard let adapter = Self.adapter else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [adapter.script, adapter.framework] + arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+    }
+}

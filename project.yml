@@ -10,9 +10,17 @@ targets:
   Tide:
     type: application
     platform: macOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: Vendor/mediaremote-adapter/mediaremote-adapter.pl
+        buildPhase: resources
     dependencies:
       - package: Sparkle
+      # boring.notch's route to system Now Playing on macOS 15.4+: /usr/bin/perl
+      # is entitled to MediaRemote, so it loads this framework and streams JSON.
+      - framework: Vendor/mediaremote-adapter/MediaRemoteAdapter.framework
+        embed: true
+        link: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.anant.tide

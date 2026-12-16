@@ -25,6 +25,8 @@ enum MusicPreference: String, CaseIterable {
     case spotify = "Spotify"
     case appleMusic = "Apple Music"
     case youtubeMusic = "YouTube Music"
+    /// Anything playing on the Mac, like boring.notch's Now Playing source.
+    case system = "All Apps"
 }
 
 enum MusicPlayer: CaseIterable, Sendable {
@@ -61,22 +63,36 @@ final class Spotify: ObservableObject {
     @Published var preference = MusicPreference(rawValue: UserDefaults.standard.string(forKey: "musicPlayer") ?? "") ?? .automatic {
         didSet {
             UserDefaults.standard.set(preference.rawValue, forKey: "musicPlayer")
+            followSystem()
             selectPlayer()
             refresh()
         }
     }
 
+    var followsSystem: Bool { preference == .system }
+
     private var preferredPlayer: MusicPlayer? {
         MusicPlayer.allCases.first { $0.name == preference.rawValue }
     }
 
-    var playerName: String { (activePlayer ?? preferredPlayer ?? .spotify).name }
+    var playerName: String {
+        if followsSystem {
+            return systemSource.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.localizedName }
+                ?? "Now Playing"
+        }
+        return (activePlayer ?? preferredPlayer ?? .spotify).name
+    }
+    /// What to say when there's nothing to show.
+    var idleMessage: String { followsSystem ? "Nothing playing" : "\(playerName) isn’t open" }
+    var supportsVolume: Bool { !followsSystem }
     var supportsPlaylists: Bool { activePlayer == .spotify }
     var supportsShuffle: Bool { activePlayer != nil }
     var supportsRepeat: Bool { activePlayer != nil }
 
     private let scripts = ScriptMusicBackend()
     private let youtube = YouTubeMusicBackend()
+    private let system = SystemMediaBackend()
+    private var systemSource: String?
     private var activePlayer: MusicPlayer?
     private var lastUsed: MusicPlayer?
     private var snapshots: [MusicPlayer: Result<NowPlaying, MusicFailure>] = [:]
@@ -113,8 +129,23 @@ final class Spotify: ObservableObject {
                 .sink { [weak self] _ in self?.refresh([player]) }
                 .store(in: &observers)
         }
+        system.onChange = { [weak self] state, source in
+            guard let self, self.followsSystem else { return }
+            self.systemSource = source
+            self.isRunning = !state.title.isEmpty
+            self.error = nil
+            self.updatePlaying(state, switched: false)
+        }
+        followSystem()
         updatePolling()
         refresh()
+    }
+
+    private func followSystem() {
+        guard followsSystem else { return system.stop() }
+        cancelFade()
+        activePlayer = nil
+        system.start()
     }
 
     nonisolated static func playlistURI(_ input: String) -> String? {
@@ -185,6 +216,7 @@ final class Spotify: ObservableObject {
     }
 
     private func command(_ command: MusicCommand) {
+        if followsSystem { return system.execute(command) }
         guard let player = activePlayer, let app = player.runningApplication else { return }
         cancelFade()
         lastUsed = player
@@ -216,6 +248,7 @@ final class Spotify: ObservableObject {
     }
 
     private func refresh(_ player: MusicPlayer) {
+        guard !followsSystem else { return }
         guard let app = player.runningApplication else {
             snapshots[player] = nil
             if activePlayer == player { selectPlayer() }
@@ -255,6 +288,7 @@ final class Spotify: ObservableObject {
     }
 
     private func selectPlayer(updated: MusicPlayer? = nil) {
+        guard !followsSystem else { return }
         let running = MusicPlayer.allCases.filter { $0.runningApplication != nil }
         let playing = running.filter { (try? snapshots[$0]?.get())?.isPlaying == true }
         let chosen: MusicPlayer?
@@ -319,6 +353,7 @@ final class Spotify: ObservableObject {
     }
 
     func fadeOutAndPause(seconds: TimeInterval) {
+        if followsSystem { return pause() }
         cancelFade()
         guard let player = activePlayer, let app = player.runningApplication else { return }
         let pendingCommand = commandTask

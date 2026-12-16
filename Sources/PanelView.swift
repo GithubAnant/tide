@@ -309,14 +309,17 @@ struct MusicSection: View {
                         }
                         .padding(.top, 2)
                     } else {
-                        Text("\(spotify.playerName) isn’t open")
+                        Text(spotify.idleMessage)
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Each activity plays its own playlist.")
+                        Text(spotify.followsSystem ? "Play something in any app and it shows up here."
+                                                   : "Each activity plays its own playlist.")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Palette.secondary)
-                        Button("Open \(spotify.playerName)", action: spotify.open)
-                            .buttonStyle(CapsuleButton())
-                            .padding(.top, 4)
+                        if !spotify.followsSystem {
+                            Button("Open \(spotify.playerName)", action: spotify.open)
+                                .buttonStyle(CapsuleButton())
+                                .padding(.top, 4)
+                        }
                     }
                 }
                 .padding(.top, 4)
@@ -358,8 +361,10 @@ struct MusicSection: View {
                 HoverButton(symbol: "repeat", toggle: track.repeating, action: spotify.toggleRepeat)
             }
             Spacer()
-            VolumeButton(spotify: spotify)
-                .padding(.trailing, -7)
+            if spotify.supportsVolume {
+                VolumeButton(spotify: spotify)
+                    .padding(.trailing, -7)
+            }
         }
     }
 
