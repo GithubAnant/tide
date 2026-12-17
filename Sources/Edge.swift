@@ -687,7 +687,7 @@ struct EdgeView: View {
             return [CardRow.Row(label: "Focus sessions", trailing: "Long break after \(model.cycleLength)",
                                 progress: Double(model.cycleCompleted) / Double(max(1, model.cycleLength)),
                                 value: "\(model.cycleCompleted) of \(model.cycleLength) done"),
-                    CardRow.Row(label: "Completed today", trailing: "\(model.session.completedFocus)")]
+                    CardRow.Row(label: "Completed this session", trailing: "\(model.session.completedFocus)")]
         case .music:
             let track = spotify.nowPlaying
             guard spotify.isRunning else {
@@ -695,7 +695,7 @@ struct EdgeView: View {
             }
             let elapsed = track.elapsed(at: date)
             return [CardRow.Row(label: track.artist.isEmpty ? spotify.playerName : track.artist,
-                                trailing: "\(Self.minutes(elapsed)) / \(Self.minutes(track.duration))",
+                                trailing: track.duration > 0 ? "\(Self.minutes(elapsed)) / \(Self.minutes(track.duration))" : Self.minutes(elapsed),
                                 progress: track.duration > 0 ? elapsed / track.duration : 0,
                                 value: track.isPlaying ? "Playing" : "Paused")]
         }

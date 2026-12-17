@@ -346,14 +346,15 @@ final class AppModel: ObservableObject {
         guard let endsAt = session.clock.endsAt, date >= endsAt,
               let finished = session.advance(now: date) else { return false }
         let finishedTitle = finished == .block ? mode.title : finished.title
-        notify(ended: finishedTitle, wasBreak: finished.isBreak)
         completions += 1
         updateIdlePlan()
 
+        var startedNext = false
         if pendingMode != nil {
             applyPendingMode()
         } else if autoStart, finished != .block, !preview {
             session.start(now: date)
+            startedNext = true
             startMusicForCurrentSegment()
         } else if musicFollowsTimer, !finished.isBreak {
             if mode == .sleep, finished == .block {
@@ -362,6 +363,8 @@ final class AppModel: ObservableObject {
                 spotify.pause()
             }
         }
+        // After any mode switch, so the banner names what really comes next.
+        notify(ended: finishedTitle, wasBreak: finished.isBreak, startsNext: startedNext)
         schedule()
         return true
     }
@@ -373,7 +376,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func notify(ended: String, wasBreak: Bool) {
+    private func notify(ended: String, wasBreak: Bool, startsNext: Bool) {
         guard !preview else { return }
         // A faint chime: bright when work ends and rest begins, warm when rest
         // ends and it's back to work.
@@ -383,7 +386,6 @@ final class AppModel: ObservableObject {
         }
         requestNotifications()
         let next = segmentTitle
-        let startsNext = autoStart && mode == .focus
         let authorization = notificationAuthorization
         Task {
             guard await authorization?.value == true else { return }

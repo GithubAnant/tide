@@ -103,8 +103,19 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        model.spotify.stop()
+    /// Quitting mid sleep-fade waits (up to 2 s) for the music app's volume
+    /// to be put back, or it would stay faded.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let restore = model.spotify.stop() else { return .terminateNow }
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await restore.value }
+                group.addTask { try? await Task.sleep(for: .seconds(2)) }
+                await group.next()
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     /// Never interrupt a session with an update prompt: background checks

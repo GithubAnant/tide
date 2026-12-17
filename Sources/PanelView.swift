@@ -300,7 +300,7 @@ struct MusicSection: View {
                                 HStack {
                                     Text(minutes(elapsed))
                                     Spacer()
-                                    Text(minutes(track.duration))
+                                    if track.duration > 0 { Text(minutes(track.duration)) }
                                 }
                                 .font(.system(size: 10, weight: .medium))
                                 .monospacedDigit()

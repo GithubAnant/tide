@@ -231,13 +231,16 @@ final class Spotify: ObservableObject {
         refresh()
     }
 
-    func stop() {
+    /// Shuts down for quit. Returns the queued volume restore when a sleep
+    /// fade was cut short, so the caller can wait for it before exiting.
+    @discardableResult
+    func stop() -> Task<Void, Never>? {
         system.stop()
         pollTask?.cancel()
         pollTask = nil
         artworkTask?.cancel()
         trackEndTask?.cancel()
-        cancelFade()
+        return cancelFade() ? commandTask : nil
     }
 
     func applySystemUpdate(_ state: NowPlaying, source: String?) {
@@ -259,6 +262,7 @@ final class Spotify: ObservableObject {
         if followsSystem {
             cancelFade()
             activePlayer = nil
+            snapshots = [:] // stale by the time all-media turns off again
             systemSource = nil
             isRunning = false
             error = nil
@@ -317,7 +321,7 @@ final class Spotify: ObservableObject {
     func pause() { command(.pause) }
 
     func seek(to seconds: TimeInterval) {
-        guard isRunning, seconds.isFinite else { return }
+        guard isRunning, seconds.isFinite, nowPlaying.duration > 0 else { return }
         nowPlaying.position = max(0, min(nowPlaying.duration, seconds))
         nowPlaying.sampledAt = Date()
         command(.seek(nowPlaying.position))
@@ -519,18 +523,20 @@ final class Spotify: ObservableObject {
         }
     }
 
-    func cancelFade() {
+    @discardableResult
+    func cancelFade() -> Bool {
         let cancelled = fadeTask
         cancelled?.cancel()
         fadeTask = nil
-        guard let volume = fadeVolume else { return }
+        guard let volume = fadeVolume else { return false }
         fadeVolume = nil
-        guard let app = volume.player.runningApplication else { return }
+        guard let app = volume.player.runningApplication else { return false }
         enqueue { [weak self] in
             await cancelled?.value
             guard !app.isTerminated else { return }
             _ = await self?.execute(.replaceVolume(expected: volume.latest, with: volume.original), on: volume.player)
         }
+        return true
     }
 
     private func read(_ player: MusicPlayer) async -> Result<NowPlaying, MusicFailure> {
