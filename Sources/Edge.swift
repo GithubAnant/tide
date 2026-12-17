@@ -694,7 +694,8 @@ struct EdgeView: View {
                 return [CardRow.Row(label: spotify.idleMessage, trailing: "Click to open Tide")]
             }
             let elapsed = track.elapsed(at: date)
-            return [CardRow.Row(label: track.artist, trailing: "\(Self.minutes(elapsed)) / \(Self.minutes(track.duration))",
+            return [CardRow.Row(label: track.artist.isEmpty ? spotify.playerName : track.artist,
+                                trailing: "\(Self.minutes(elapsed)) / \(Self.minutes(track.duration))",
                                 progress: track.duration > 0 ? elapsed / track.duration : 0,
                                 value: track.isPlaying ? "Playing" : "Paused")]
         }

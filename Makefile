@@ -14,3 +14,5 @@ check:
 	mkdir -p build
 	swiftc -swift-version 5 Sources/Session.swift Tests/SessionCheck.swift -o build/session-check
 	build/session-check
+	swiftc -swift-version 5 Sources/MusicBackends.swift Sources/Spotify.swift Tests/MediaCheck.swift -o build/media-check
+	build/media-check

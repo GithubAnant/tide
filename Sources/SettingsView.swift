@@ -27,17 +27,19 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Button("Check for Updates…", action: model.checkForUpdates)
-                Button("Show Welcome Tour", action: model.showWelcome)
+                Button("Check for Updates…") { model.checkForUpdates() }
+                Button("Show Welcome Tour") { model.showWelcome() }
             }
             Section("Behavior") {
                 Toggle("Auto-start next Pomodoro phase", isOn: $model.autoStart)
                 Toggle("Music follows timer", isOn: $model.musicFollowsTimer)
-                Picker("Music player", selection: $spotify.preference) {
-                    ForEach(MusicPreference.allCases, id: \.self) { preference in
+                Toggle("Show all multimedia", isOn: $spotify.showsAllMedia)
+                Picker("Music player", selection: $spotify.musicPreference) {
+                    ForEach(MusicPreference.musicApps, id: \.self) { preference in
                         Text(preference.rawValue).tag(preference)
                     }
                 }
+                .disabled(spotify.showsAllMedia)
                 Picker("Tide lives on", selection: $model.home) {
                     ForEach(Home.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -81,7 +83,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 510, height: 570)
+        .frame(width: 510, height: 600)
         .onAppear(perform: loadPlaylist)
         .onChange(of: playlistActivity) { loadPlaylist() }
         .onChange(of: playlistInput) { invalidPlaylist = false }

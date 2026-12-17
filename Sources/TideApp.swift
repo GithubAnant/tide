@@ -26,13 +26,13 @@ struct TideApp: App {
 
         // In the notch or on the edge, a small icon still gives quick access to settings.
         MenuBarExtra(isInserted: .constant(model.home != .menuBar)) {
-            Button("Settings…", action: model.openSettings)
+            Button("Settings…") { model.openSettings() }
             ForEach(model.home.others, id: \.self) { home in
                 Button(home.moveTitle) { model.home = home }
             }
             Divider()
-            Button("Check for Updates…", action: model.checkForUpdates)
-            Button("Show Welcome Tour", action: model.showWelcome)
+            Button("Check for Updates…") { model.checkForUpdates() }
+            Button("Show Welcome Tour") { model.showWelcome() }
             Divider()
             Button("Quit Tide") { NSApp.terminate(nil) }
         } label: {
@@ -103,6 +103,10 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        model.spotify.stop()
+    }
+
     /// Never interrupt a session with an update prompt: background checks
     /// wait until the clock is idle. "Check for Updates…" always runs.
     nonisolated func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
@@ -135,7 +139,7 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         // Closing it any way counts as done; it never comes back on its own.
         UserDefaults.standard.set(true, forKey: "onboarded")
         onboardingWindow = window
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -149,7 +153,7 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             window.center()
             settingsWindow = window
         }
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 }
