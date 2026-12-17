@@ -118,7 +118,7 @@ final class Spotify: ObservableObject {
     @Published private(set) var error: String?
     @Published var preference: MusicPreference {
         didSet {
-            guard !syncingPreferences else { return }
+            guard !syncingPreferences, oldValue != preference else { return }
             syncingPreferences = true
             preferenceStore.setPreference(preference)
             musicPreference = preferenceStore.musicPreference
@@ -129,7 +129,7 @@ final class Spotify: ObservableObject {
     /// Selected music app when not following all system multimedia.
     @Published var musicPreference: MusicPreference {
         didSet {
-            guard !syncingPreferences else { return }
+            guard !syncingPreferences, oldValue != musicPreference else { return }
             syncingPreferences = true
             preferenceStore.setMusicPreference(musicPreference)
             preference = preferenceStore.preference
