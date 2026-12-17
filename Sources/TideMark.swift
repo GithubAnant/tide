@@ -50,27 +50,25 @@ private struct Crest: Shape {
 }
 
 /// App icon artwork, "Matte": the menu bar curl in orange on soft-touch
-/// graphite, lit from the top. Rendered by `Scripts/icon.swift`.
+/// graphite, with light catching the top-left and bottom-right corners.
+/// Rendered by `Scripts/icon.swift`.
 struct TideIcon: View {
     var body: some View {
         let body = RoundedRectangle(cornerRadius: 185, style: .continuous)
+        let rim = LinearGradient(stops: [.init(color: .white.opacity(0.5), location: 0), .init(color: .white.opacity(0.04), location: 0.3),
+                                         .init(color: .white.opacity(0.04), location: 0.7), .init(color: .white.opacity(0.3), location: 1)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing)
         ZStack {
-            body.fill(LinearGradient(colors: [Color(hex: 0x303033), Color(hex: 0x131315)], startPoint: .top, endPoint: .bottom))
-            LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03), .clear],
-                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55))
+            body.fill(LinearGradient(colors: [Color(hex: 0x2A2A2C), Color(hex: 0x161618)], startPoint: .top, endPoint: .bottom))
             Grain()
-            // a slight lift: lit top lip, faint shade at the bottom
-            body.stroke(LinearGradient(stops: [.init(color: .white.opacity(0.26), location: 0), .init(color: .clear, location: 0.18),
-                                               .init(color: .clear, location: 0.8), .init(color: .black.opacity(0.18), location: 1)],
-                                       startPoint: .top, endPoint: .bottom), lineWidth: 20).blur(radius: 8)
+            body.strokeBorder(rim, lineWidth: 14).blur(radius: 8)
             Crest(full: true)
                 .stroke(Color(hex: 0xFF5A1F), style: StrokeStyle(lineWidth: 53, lineCap: .round))
                 .frame(width: 560, height: 560)
                 .shadow(color: .black.opacity(0.5), radius: 14, y: 8)
         }
         .clipShape(body)
-        .overlay(body.strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04), .clear],
-                                                  startPoint: .top, endPoint: .bottom), lineWidth: 4))
+        .overlay(body.strokeBorder(rim, lineWidth: 3))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
         .padding(100)
         .frame(width: 1024, height: 1024)
