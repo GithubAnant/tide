@@ -34,7 +34,7 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu {
-            Button("Settings…", action: model.openSettings)
+            Button("Settings…") { model.openSettings() }
             ForEach(model.home.others, id: \.self) { home in
                 Button(home.moveTitle) { model.home = home }
             }
@@ -239,7 +239,7 @@ struct TimerSection: View {
             }
         }
         Divider()
-        Button("Custom…", action: model.openSettings)
+        Button("Custom…") { model.openSettings() }
     }
 
     @ViewBuilder private func lengthPicker(_ duration: AppModel.Duration, presets: [Int]) -> some View {
