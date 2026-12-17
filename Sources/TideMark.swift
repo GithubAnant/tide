@@ -59,13 +59,17 @@ struct TideIcon: View {
             LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.03), .clear],
                            startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.55))
             Grain()
+            // a slight lift: lit top lip, faint shade at the bottom
+            body.stroke(LinearGradient(stops: [.init(color: .white.opacity(0.26), location: 0), .init(color: .clear, location: 0.18),
+                                               .init(color: .clear, location: 0.8), .init(color: .black.opacity(0.18), location: 1)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 20).blur(radius: 8)
             Crest(full: true)
                 .stroke(Color(hex: 0xFF5A1F), style: StrokeStyle(lineWidth: 53, lineCap: .round))
                 .frame(width: 560, height: 560)
                 .shadow(color: .black.opacity(0.5), radius: 14, y: 8)
         }
         .clipShape(body)
-        .overlay(body.strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.04), .clear],
+        .overlay(body.strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04), .clear],
                                                   startPoint: .top, endPoint: .bottom), lineWidth: 4))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
         .padding(100)
