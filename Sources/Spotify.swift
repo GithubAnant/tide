@@ -12,11 +12,14 @@ struct NowPlaying {
     var volume = 50
     var position: TimeInterval = 0
     var duration: TimeInterval = 0
+    var playbackRate: Double = 1
     var sampledAt = Date()
 
     func elapsed(at now: Date) -> TimeInterval {
-        let delta = isPlaying ? max(0, now.timeIntervalSince(sampledAt)) : 0
-        return min(duration, max(0, position + delta))
+        let rate = playbackRate > 0 ? playbackRate : 1
+        let delta = isPlaying ? max(0, now.timeIntervalSince(sampledAt)) * rate : 0
+        let raw = max(0, position + delta)
+        return duration > 0 ? min(duration, raw) : raw
     }
 }
 
@@ -27,6 +30,59 @@ enum MusicPreference: String, CaseIterable {
     case youtubeMusic = "YouTube Music"
     /// Anything playing on the Mac, like boring.notch's Now Playing source.
     case system = "All Apps"
+
+    /// Dedicated music-app preferences when not following all system multimedia.
+    static let musicApps: [MusicPreference] = [.automatic, .spotify, .appleMusic, .youtubeMusic]
+}
+
+/// Persists the active source and remembers the last music-only preference so
+/// toggling all multimedia on and off restores the user's chosen music app.
+struct MediaPreferenceStore {
+    static let preferenceKey = "musicPlayer"
+    static let musicPreferenceKey = "musicAppPlayer"
+
+    private let defaults: UserDefaults
+    private(set) var preference: MusicPreference
+    private(set) var musicPreference: MusicPreference
+
+    var showsAllMedia: Bool { preference == .system }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let stored = MusicPreference(rawValue: defaults.string(forKey: Self.preferenceKey) ?? "") ?? .automatic
+        let savedMusic = MusicPreference(rawValue: defaults.string(forKey: Self.musicPreferenceKey) ?? "")
+        preference = stored
+        if stored != .system {
+            musicPreference = stored
+        } else if let savedMusic, savedMusic != .system {
+            musicPreference = savedMusic
+        } else {
+            musicPreference = .automatic
+        }
+    }
+
+    mutating func setPreference(_ value: MusicPreference) {
+        preference = value
+        if value != .system { musicPreference = value }
+        persist()
+    }
+
+    mutating func setMusicPreference(_ value: MusicPreference) {
+        guard value != .system else { return }
+        musicPreference = value
+        if !showsAllMedia { preference = value }
+        persist()
+    }
+
+    mutating func setShowsAllMedia(_ enabled: Bool) {
+        preference = enabled ? .system : musicPreference
+        persist()
+    }
+
+    private func persist() {
+        defaults.set(preference.rawValue, forKey: Self.preferenceKey)
+        defaults.set(musicPreference.rawValue, forKey: Self.musicPreferenceKey)
+    }
 }
 
 enum MusicPlayer: CaseIterable, Sendable {
@@ -60,16 +116,47 @@ final class Spotify: ObservableObject {
     @Published private(set) var nowPlaying = NowPlaying()
     @Published private(set) var isRunning = false
     @Published private(set) var error: String?
-    @Published var preference = MusicPreference(rawValue: UserDefaults.standard.string(forKey: "musicPlayer") ?? "") ?? .automatic {
+    @Published var preference: MusicPreference {
         didSet {
-            UserDefaults.standard.set(preference.rawValue, forKey: "musicPlayer")
-            followSystem()
-            selectPlayer()
-            refresh()
+            guard !syncingPreferences else { return }
+            syncingPreferences = true
+            preferenceStore.setPreference(preference)
+            musicPreference = preferenceStore.musicPreference
+            syncingPreferences = false
+            applyPreferenceChange()
+        }
+    }
+    /// Selected music app when not following all system multimedia.
+    @Published var musicPreference: MusicPreference {
+        didSet {
+            guard !syncingPreferences else { return }
+            syncingPreferences = true
+            preferenceStore.setMusicPreference(musicPreference)
+            preference = preferenceStore.preference
+            syncingPreferences = false
+            applyPreferenceChange()
         }
     }
 
     var followsSystem: Bool { preference == .system }
+
+    /// Toggle between music apps only and all system multimedia (browsers, video, podcasts, etc.).
+    var showsAllMedia: Bool {
+        get { followsSystem }
+        set {
+            guard newValue != followsSystem else { return }
+            syncingPreferences = true
+            preferenceStore.setShowsAllMedia(newValue)
+            preference = preferenceStore.preference
+            musicPreference = preferenceStore.musicPreference
+            syncingPreferences = false
+            applyPreferenceChange()
+        }
+    }
+
+    func toggleAllMedia() {
+        showsAllMedia.toggle()
+    }
 
     private var preferredPlayer: MusicPlayer? {
         MusicPlayer.allCases.first { $0.name == preference.rawValue }
@@ -89,6 +176,8 @@ final class Spotify: ObservableObject {
     var supportsShuffle: Bool { activePlayer != nil }
     var supportsRepeat: Bool { activePlayer != nil }
 
+    private var preferenceStore: MediaPreferenceStore
+    private var syncingPreferences = false
     private let scripts = ScriptMusicBackend()
     private let youtube = YouTubeMusicBackend()
     private let system = SystemMediaBackend()
@@ -106,7 +195,12 @@ final class Spotify: ObservableObject {
     private var fadeTask: Task<Void, Never>?
     private var fadeVolume: (player: MusicPlayer, original: Int, latest: Int)?
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        let store = MediaPreferenceStore(defaults: defaults)
+        preferenceStore = store
+        preference = store.preference
+        musicPreference = store.musicPreference
+
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             workspace.publisher(for: name)
@@ -130,22 +224,52 @@ final class Spotify: ObservableObject {
                 .store(in: &observers)
         }
         system.onChange = { [weak self] state, source in
-            guard let self, self.followsSystem else { return }
-            self.systemSource = source
-            self.isRunning = !state.title.isEmpty
-            self.error = nil
-            self.updatePlaying(state, switched: false)
+            self?.applySystemUpdate(state, source: source)
         }
         followSystem()
         updatePolling()
         refresh()
     }
 
-    private func followSystem() {
-        guard followsSystem else { return system.stop() }
+    func stop() {
+        system.stop()
+        pollTask?.cancel()
+        pollTask = nil
+        artworkTask?.cancel()
+        trackEndTask?.cancel()
         cancelFade()
-        activePlayer = nil
-        system.start()
+    }
+
+    func applySystemUpdate(_ state: NowPlaying, source: String?) {
+        guard followsSystem else { return }
+        let changedSource = systemSource != source
+        systemSource = source
+        isRunning = !state.title.isEmpty
+        error = nil
+        updatePlaying(state, switched: changedSource)
+    }
+
+    private func applyPreferenceChange() {
+        followSystem()
+        selectPlayer()
+        refresh()
+    }
+
+    private func followSystem() {
+        if followsSystem {
+            cancelFade()
+            activePlayer = nil
+            systemSource = nil
+            isRunning = false
+            error = nil
+            updatePlaying(NowPlaying(), switched: true)
+            updatePolling()
+            system.start()
+        } else {
+            system.stop()
+            systemSource = nil
+            updatePolling()
+        }
     }
 
     nonisolated static func playlistURI(_ input: String) -> String? {
@@ -271,7 +395,7 @@ final class Spotify: ObservableObject {
     }
 
     private func updatePolling() {
-        guard MusicPlayer.youtubeMusic.runningApplication != nil else {
+        guard !followsSystem, MusicPlayer.youtubeMusic.runningApplication != nil else {
             pollTask?.cancel()
             pollTask = nil
             youtube.resetConnection()
@@ -310,8 +434,8 @@ final class Spotify: ObservableObject {
         guard updated == nil || chosen == updated || chosen != previous else { return }
         isRunning = chosen != nil
         guard let chosen else {
-            if previous != nil { error = nil }
-            updatePlaying(NowPlaying(), switched: previous != nil)
+            error = nil
+            updatePlaying(NowPlaying(), switched: true)
             return
         }
 

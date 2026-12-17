@@ -315,11 +315,15 @@ struct MusicSection: View {
                                                    : "Each activity plays its own playlist.")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Palette.secondary)
-                        if !spotify.followsSystem {
-                            Button("Open \(spotify.playerName)", action: spotify.open)
-                                .buttonStyle(CapsuleButton())
-                                .padding(.top, 4)
+                        HStack(spacing: 6) {
+                            if !spotify.followsSystem {
+                                Button("Open \(spotify.playerName)", action: spotify.open)
+                                    .buttonStyle(CapsuleButton())
+                            }
+                            AllMediaChip(active: spotify.showsAllMedia, action: spotify.toggleAllMedia)
+                                .help(allMediaHelp)
                         }
+                        .padding(.top, 4)
                     }
                 }
                 .padding(.top, 4)
@@ -342,13 +346,25 @@ struct MusicSection: View {
         }
     }
 
+    private var allMediaHelp: String {
+        spotify.showsAllMedia
+            ? "Showing all multimedia — click for music apps only"
+            : "Showing music apps only — click for all multimedia"
+    }
+
     private func controls(_ track: NowPlaying) -> some View {
         HStack(spacing: 0) {
-            if spotify.supportsPlaylists {
-                HoverButton(symbol: "music.note.list", action: model.playMix)
-                    .help("Play the \(model.activity.title) playlist")
-                    .padding(.leading, -7)
+            HStack(spacing: 2) {
+                HoverButton(symbol: "waveform", toggle: spotify.showsAllMedia, action: spotify.toggleAllMedia)
+                    .help(allMediaHelp)
+                    .accessibilityLabel("Show all multimedia")
+                    .accessibilityValue(spotify.showsAllMedia ? "On" : "Off")
+                if spotify.supportsPlaylists {
+                    HoverButton(symbol: "music.note.list", action: model.playMix)
+                        .help("Play the \(model.activity.title) playlist")
+                }
             }
+            .padding(.leading, -7)
             Spacer()
             if spotify.supportsShuffle {
                 HoverButton(symbol: "shuffle", toggle: track.shuffling, action: spotify.toggleShuffle)
@@ -364,6 +380,9 @@ struct MusicSection: View {
             if spotify.supportsVolume {
                 VolumeButton(spotify: spotify)
                     .padding(.trailing, -7)
+            } else {
+                Color.clear
+                    .frame(width: 23, height: 1)
             }
         }
     }
@@ -371,6 +390,36 @@ struct MusicSection: View {
     private func minutes(_ seconds: TimeInterval) -> String {
         let total = Int(max(0, seconds))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct AllMediaChip: View {
+    let active: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("All media")
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(active ? Palette.green : hovering ? .white : Palette.secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .fixedSize(horizontal: true, vertical: false)
+            .background(Capsule().fill(active ? Palette.green.opacity(hovering ? 0.22 : 0.16)
+                                              : .white.opacity(hovering ? 0.16 : 0.08)))
+            .overlay(Capsule().strokeBorder(active ? Palette.green.opacity(0.4) : .clear, lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .onHover { value in withAnimation(.smooth(duration: 0.2)) { hovering = value } }
+        .accessibilityLabel("Show all multimedia")
+        .accessibilityValue(active ? "On" : "Off")
     }
 }
 
@@ -403,7 +452,9 @@ struct CapsuleButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .padding(.horizontal, 12)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, 10)
             .frame(height: 26)
             .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.22 : 0.14)))
     }

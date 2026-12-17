@@ -103,6 +103,10 @@ final class TideDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        model.spotify.stop()
+    }
+
     /// Never interrupt a session with an update prompt: background checks
     /// wait until the clock is idle. "Check for Updates…" always runs.
     nonisolated func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {

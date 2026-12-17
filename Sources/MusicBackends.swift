@@ -352,11 +352,41 @@ final class SystemMediaBackend {
         let artist: String?
         let duration: Double?
         let elapsedTime: Double?
+        let playbackRate: Double?
         let timestamp: String?
         let playing: Bool?
         let artworkData: String?
         let bundleIdentifier: String?
         let parentApplicationBundleIdentifier: String?
+    }
+
+    nonisolated static func decodeUpdate(_ line: Data, now: Date = Date()) -> (state: NowPlaying, source: String?)? {
+        guard let payload = try? JSONDecoder().decode(Update.self, from: line).payload else { return nil }
+        var state = NowPlaying()
+        state.title = payload.title ?? ""
+        state.artist = payload.artist ?? ""
+        state.isPlaying = payload.playing ?? false
+        state.duration = payload.duration ?? 0
+        state.position = payload.elapsedTime ?? 0
+        state.playbackRate = payload.playbackRate ?? 1
+        state.sampledAt = parseTimestamp(payload.timestamp) ?? now
+        state.artwork = payload.artworkData
+            .flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) }
+            .flatMap(NSImage.init(data:))
+        return (state, resolveSourceBundleID(parent: payload.parentApplicationBundleIdentifier,
+                                             bundle: payload.bundleIdentifier))
+    }
+
+    private nonisolated static func parseTimestamp(_ value: String?) -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        if let date = try? Date(value, strategy: .iso8601) { return date }
+        return try? Date(value, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+
+    private nonisolated static func resolveSourceBundleID(parent: String?, bundle: String?) -> String? {
+        if let parent, !parent.isEmpty { return parent }
+        if let bundle, !bundle.isEmpty { return bundle }
+        return nil
     }
 
     private static var adapter: (script: String, framework: String)? {
@@ -411,18 +441,8 @@ final class SystemMediaBackend {
         while let newline = buffer.firstIndex(of: 0x0A) {
             let line = buffer.subdata(in: buffer.startIndex..<newline)
             buffer = buffer.subdata(in: buffer.index(after: newline)..<buffer.endIndex)
-            guard let payload = try? JSONDecoder().decode(Update.self, from: line).payload else { continue }
-            var state = NowPlaying()
-            state.title = payload.title ?? ""
-            state.artist = payload.artist ?? ""
-            state.isPlaying = payload.playing ?? false
-            state.duration = payload.duration ?? 0
-            state.position = payload.elapsedTime ?? 0
-            state.sampledAt = payload.timestamp.flatMap { try? Date($0, strategy: .iso8601) } ?? Date()
-            state.artwork = payload.artworkData
-                .flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) }
-                .flatMap(NSImage.init(data:))
-            onChange?(state, payload.parentApplicationBundleIdentifier ?? payload.bundleIdentifier)
+            guard let update = Self.decodeUpdate(line) else { continue }
+            onChange?(update.state, update.source)
         }
     }
 
